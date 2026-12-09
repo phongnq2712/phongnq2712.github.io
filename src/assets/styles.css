@@ -36,17 +36,6 @@ body { font-family: Arial, sans-serif; text-align: center; padding: 20px; }
 .converter { margin-top: 20px; }
 .converter input, .converter select, .converter button { padding: 10px; margin: 5px; }
 
-/* News Section */
-.news-container { width: 600px; margin: 0 auto; text-align: left; }
-.news-item { padding: 10px; border-bottom: 1px solid #ddd; }
-.news-item a { text-decoration: none; color: #007BFF; font-weight: bold; }
-.news-item img {
-  width: 100%;
-  max-height: 200px;
-  object-fit: cover;
-  margin-bottom: 5px;
-  border-radius: 8px;
-}
 .sub-content {
     text-align: left;
 }
