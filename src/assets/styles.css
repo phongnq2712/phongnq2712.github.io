@@ -35,7 +35,3 @@ body { font-family: Arial, sans-serif; text-align: center; padding: 20px; }
 /* Currency Converter */
 .converter { margin-top: 20px; }
 .converter input, .converter select, .converter button { padding: 10px; margin: 5px; }
-
-.sub-content {
-    text-align: left;
-}
