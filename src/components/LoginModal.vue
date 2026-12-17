@@ -85,7 +85,7 @@ export default {
 	display: grid;
 	place-items: center;
 	padding: 20px;
-	background: rgba(5, 8, 18, 0.7);
+	background: var(--overlay);
 	backdrop-filter: blur(6px);
 }
 .dialog {
@@ -93,7 +93,7 @@ export default {
 	width: 100%;
 	max-width: 400px;
 	padding: 32px 28px 24px;
-	background: #121935;
+	background: var(--popover);
 	border: 1px solid var(--border);
 	border-radius: 20px;
 	box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);

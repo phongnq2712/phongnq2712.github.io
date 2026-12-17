@@ -1,8 +1,12 @@
 <template>
   <div class="weather">
-    <!-- Only logged-in users manage their own list -->
-    <div v-if="auth.session" class="toolbar">
-      <button class="primary" @click="openForm()">+ Add city</button>
+    <div class="toolbar">
+      <div class="unit-switch" role="group" aria-label="Temperature unit">
+        <button :class="{ active: unit === 'C' }" :aria-pressed="unit === 'C'" @click="setUnit('C')">°C</button>
+        <button :class="{ active: unit === 'F' }" :aria-pressed="unit === 'F'" @click="setUnit('F')">°F</button>
+      </div>
+      <!-- Only logged-in users manage their own list -->
+      <button v-if="auth.session" class="primary" @click="openForm()">+ Add city</button>
     </div>
 
     <form v-if="formOpen" class="city-form" @submit.prevent="saveCity">
@@ -58,12 +62,22 @@
     </div>
 
     <transition-group name="card" tag="div" class="grid" appear>
-      <article v-for="(city, i) in cities" :key="city.id" class="weather-item" :style="{ '--i': i }">
+      <article
+        v-for="(city, i) in cities"
+        :key="city.id"
+        :class="['weather-item', conditionClass(city), { clickable: ready(city) }]"
+        :style="{ '--i': i }"
+        :tabindex="ready(city) ? 0 : -1"
+        :role="ready(city) ? 'button' : null"
+        :aria-label="ready(city) ? `Open 5-day forecast for ${city.name}` : null"
+        @click="openForecast(city)"
+        @keydown.enter.self="openForecast(city)"
+      >
         <div v-if="auth.session" class="card-actions">
-          <button class="icon-btn" title="Edit" aria-label="Edit city" @click="openForm(city)">
+          <button class="icon-btn" title="Edit" aria-label="Edit city" @click.stop="openForm(city)">
             <svg viewBox="0 0 24 24"><path d="M12 20h9 M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
           </button>
-          <button class="icon-btn" title="Delete" aria-label="Delete city" @click="removeCity(city)">
+          <button class="icon-btn" title="Delete" aria-label="Delete city" @click.stop="removeCity(city)">
             <svg viewBox="0 0 24 24"><path d="M3 6h18 M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6 M10 11v6 M14 11v6 M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
           </button>
         </div>
@@ -73,28 +87,41 @@
           <span class="city-name">{{ city.name }}</span>
         </div>
 
-        <template v-if="weather[cityKey(city)] && !weather[cityKey(city)].failed">
+        <template v-if="ready(city)">
           <div class="weather-main">
-            <span class="temp-current">{{ weather[cityKey(city)].temp }}°C</span>
+            <span class="temp-current">{{ temp(weatherOf(city).temp, true) }}</span>
             <img
               class="weather-icon"
-              :src="`https://openweathermap.org/img/wn/${weather[cityKey(city)].icon}@2x.png`"
-              :alt="weather[cityKey(city)].description"
+              :src="`https://openweathermap.org/img/wn/${weatherOf(city).icon}@2x.png`"
+              :alt="weatherOf(city).description"
             />
           </div>
-          <div class="weather-desc">{{ weather[cityKey(city)].description }}</div>
-          <div class="weather-forecast">Next days: {{ weather[cityKey(city)].forecast }}</div>
+          <div class="weather-desc">{{ weatherOf(city).description }}</div>
+          <div class="weather-forecast">
+            Next days: {{ weatherOf(city).days.slice(1, 4).map((d) => temp(d.max)).join(' | ') }}
+          </div>
         </template>
-        <p v-else-if="weather[cityKey(city)]" class="muted">Weather unavailable</p>
+        <p v-else-if="weatherOf(city)" class="muted">Weather unavailable</p>
         <p v-else class="muted">Loading...</p>
       </article>
     </transition-group>
+
+    <ForecastModal
+      v-if="selected"
+      :city="selected"
+      :data="weatherOf(selected)"
+      :unit="unit"
+      :flag="flag(selected.country)"
+      @close="selected = null"
+    />
   </div>
 </template>
 
 <script>
 import { supabase } from '../supabase';
 import { auth } from '../auth';
+import { formatTemp, conditionOf } from '../units';
+import ForecastModal from './ForecastModal.vue';
 
 // Shown to visitors who are not logged in
 const DEFAULT_CITIES = [
@@ -109,13 +136,62 @@ const DEFAULT_CITIES = [
 
 const emptyForm = () => ({ id: null, name: '', country: '' });
 
+function savedUnit() {
+  try {
+    return localStorage.getItem('unit') === 'F' ? 'F' : 'C';
+  } catch (e) {
+    return 'C';
+  }
+}
+
+// Turn the 3-hourly API list into one row per day, in the city's own time zone
+function summarizeDays(list, timezone) {
+  const groups = {};
+  list.forEach((item) => {
+    const local = new Date((item.dt + timezone) * 1000);
+    const key = local.toISOString().slice(0, 10);
+    if (!groups[key]) groups[key] = [];
+    groups[key].push({ item, hour: local.getUTCHours() });
+  });
+
+  return Object.keys(groups)
+    .sort()
+    .slice(0, 5)
+    .map((key, i) => {
+      const entries = groups[key];
+      const temps = entries.map((e) => e.item.main.temp);
+      // the reading closest to early afternoon represents the day
+      const midday = entries.reduce((best, e) => (Math.abs(e.hour - 13) < Math.abs(best.hour - 13) ? e : best));
+      return {
+        key,
+        label:
+          i === 0
+            ? 'Today'
+            : new Date(`${key}T12:00:00Z`).toLocaleDateString('en-US', {
+                weekday: 'short',
+                month: 'short',
+                day: 'numeric',
+                timeZone: 'UTC'
+              }),
+        min: Math.min(...temps),
+        max: Math.max(...temps),
+        icon: midday.item.weather[0].icon.replace('n', 'd'),
+        description: midday.item.weather[0].description,
+        pop: Math.round(Math.max(...entries.map((e) => e.item.pop || 0)) * 100)
+      };
+    });
+}
+
 export default {
   name: 'WeatherWidget',
+  components: { ForecastModal },
   data() {
     return {
       auth,
+      unit: savedUnit(),
       cities: [],
       weather: {}, // cache by "name,country"
+      selected: null,
       loading: true,
       saving: false,
       message: '',
@@ -142,13 +218,38 @@ export default {
       handler(key) {
         if (!key) return;
         this.closeForm();
+        this.selected = null;
         this.loadCities();
       }
     }
   },
   methods: {
+    setUnit(unit) {
+      this.unit = unit;
+      try {
+        localStorage.setItem('unit', unit);
+      } catch (e) {
+        // not saved, still works for this visit
+      }
+    },
+    temp(celsius, withUnit = false) {
+      return formatTemp(celsius, this.unit, withUnit);
+    },
     cityKey(city) {
       return `${city.name},${city.country}`.toLowerCase();
+    },
+    weatherOf(city) {
+      return this.weather[this.cityKey(city)];
+    },
+    ready(city) {
+      const w = this.weatherOf(city);
+      return !!w && !w.failed;
+    },
+    conditionClass(city) {
+      return this.ready(city) ? `cond-${conditionOf(this.weatherOf(city).icon)}` : '';
+    },
+    openForecast(city) {
+      if (this.ready(city)) this.selected = city;
     },
     flag(country) {
       if (!/^[A-Za-z]{2}$/.test(country)) return '🌍';
@@ -186,15 +287,12 @@ export default {
       const response = await fetch(url);
       if (!response.ok) throw new Error('City not found');
       const data = await response.json();
+      const now = data.list[0];
       return {
-        temp: Math.round(data.list[0].main.temp),
-        description: data.list[0].weather[0].description,
-        icon: data.list[0].weather[0].icon,
-        forecast: data.list
-          .filter((_, i) => i % 8 === 0)
-          .slice(1, 4)
-          .map((f) => `${Math.round(f.main.temp)}°C`)
-          .join(' | ')
+        temp: now.main.temp,
+        description: now.weather[0].description,
+        icon: now.weather[0].icon,
+        days: summarizeDays(data.list, data.city.timezone || 0)
       };
     },
 
@@ -331,7 +429,29 @@ export default {
 </script>
 
 <style scoped>
-.toolbar { display: flex; justify-content: flex-end; margin-bottom: 16px; }
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.unit-switch {
+  display: inline-flex;
+  padding: 3px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+}
+.unit-switch button {
+  padding: 5px 14px;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 999px;
+}
+.unit-switch button.active { color: var(--on-accent); font-weight: 600; background: var(--gradient); }
 
 .city-form {
   display: flex;
@@ -356,10 +476,10 @@ export default {
   padding: 6px;
   list-style: none;
   text-align: left;
-  background: #121935;
+  background: var(--popover);
   border: 1px solid var(--border);
   border-radius: 12px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
 }
 .suggestions li {
   display: flex;
@@ -391,18 +511,103 @@ export default {
   flex-direction: column;
   gap: 12px;
   padding: 18px 20px;
+  overflow: hidden;
   text-align: left;
-  background: var(--surface);
+  background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   backdrop-filter: blur(10px);
-  transition: transform 0.25s, background 0.2s, border-color 0.2s;
+  transition: transform 0.25s, background-color 0.2s, border-color 0.2s;
 }
+.weather-item.clickable { cursor: pointer; }
 .weather-item:hover {
-  background: var(--surface-hover);
+  background-color: var(--surface-hover);
   border-color: rgba(124, 140, 255, 0.5);
   transform: translateY(-4px);
+}
+/* keep content above the weather effect layers */
+.weather-item > *:not(.card-actions) { position: relative; z-index: 1; }
+.weather-item::before,
+.weather-item::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* ---------- Weather effects (CSS only; off when the visitor prefers reduced motion) ---------- */
+.cond-clear-day { background-image: linear-gradient(160deg, rgba(255, 190, 50, 0.2), transparent 65%); }
+.cond-clear-day::before {
+  background: radial-gradient(circle at 88% 12%, rgba(255, 196, 60, 0.55), transparent 42%);
+  animation: sun 4s ease-in-out infinite;
+}
+@keyframes sun { 0%, 100% { opacity: 0.6; transform: scale(1); } 50% { opacity: 1; transform: scale(1.12); } }
+
+.cond-clear-night { background-image: linear-gradient(160deg, rgba(60, 70, 160, 0.3), transparent 70%); }
+.cond-clear-night::before {
+  background:
+    radial-gradient(circle at 88% 14%, rgba(190, 205, 255, 0.4), transparent 30%),
+    radial-gradient(1.5px 1.5px at 20% 25%, #fff, transparent),
+    radial-gradient(1.5px 1.5px at 45% 12%, #fff, transparent),
+    radial-gradient(1.2px 1.2px at 70% 35%, #fff, transparent),
+    radial-gradient(1.2px 1.2px at 30% 60%, #fff, transparent);
+  animation: twinkle 3s ease-in-out infinite;
+}
+@keyframes twinkle { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+
+.cond-clouds { background-image: linear-gradient(160deg, rgba(150, 165, 200, 0.16), transparent 65%); }
+.cond-clouds::before {
+  background:
+    radial-gradient(45% 30% at 25% 20%, var(--fx-cloud), transparent),
+    radial-gradient(40% 28% at 80% 55%, var(--fx-cloud), transparent);
+  background-size: 200% 100%;
+  animation: drift 16s ease-in-out infinite alternate;
+}
+@keyframes drift { from { background-position: 0 0; } to { background-position: 60% 0; } }
+
+.cond-rain,
+.cond-thunder { background-image: linear-gradient(160deg, rgba(70, 110, 190, 0.28), transparent 70%); }
+.cond-rain::before,
+.cond-thunder::before {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='64'%3E%3Cpath d='M8 4l-3 12M28 30l-3 12M18 50l-3 12' stroke='%238fb4ff' stroke-opacity='.5' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='96'%3E%3Cpath d='M10 10l-3 14M40 50l-3 14M24 80l-3 14' stroke='%238fb4ff' stroke-opacity='.3' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-size: 40px 64px, 60px 96px;
+  animation: rain 0.7s linear infinite;
+}
+@keyframes rain {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: -6px 64px, -9px 96px; }
+}
+.cond-thunder::after { background: #fff; opacity: 0; animation: flash 6s infinite; }
+@keyframes flash {
+  0%, 92%, 96%, 100% { opacity: 0; }
+  93% { opacity: 0.35; }
+  94% { opacity: 0.05; }
+  95% { opacity: 0.3; }
+}
+
+.cond-snow { background-image: linear-gradient(160deg, rgba(170, 195, 245, 0.22), transparent 70%); }
+.cond-snow::before {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Cg fill='%23b4c8f5'%3E%3Ccircle cx='10' cy='12' r='1.8'/%3E%3Ccircle cx='34' cy='30' r='2.2'/%3E%3Ccircle cx='48' cy='50' r='1.5'/%3E%3Ccircle cx='22' cy='46' r='1.2'/%3E%3C/g%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cg fill='%23b4c8f5' fill-opacity='.7'%3E%3Ccircle cx='20' cy='20' r='2.6'/%3E%3Ccircle cx='65' cy='45' r='2'/%3E%3Ccircle cx='40' cy='78' r='3'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 56px 56px, 90px 90px;
+  animation: snow 6s linear infinite;
+}
+@keyframes snow {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 14px 56px, -20px 90px; }
+}
+
+.cond-mist { background-image: linear-gradient(160deg, rgba(160, 170, 185, 0.2), transparent 65%); }
+.cond-mist::before {
+  background: repeating-linear-gradient(180deg, transparent 0, var(--fx-cloud) 12px, transparent 24px);
+  background-size: 200% 100%;
+  opacity: 0.8;
+  animation: drift 10s ease-in-out infinite alternate;
 }
 
 /* Cards fade in one after another */
@@ -415,6 +620,7 @@ export default {
   position: absolute;
   top: 10px;
   right: 10px;
+  z-index: 2;
   display: flex;
   gap: 4px;
   opacity: 0;
@@ -449,7 +655,7 @@ export default {
   background-clip: text;
   color: transparent;
 }
-.weather-icon { width: 64px; height: 64px; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.4)); }
+.weather-icon { width: 64px; height: 64px; background: var(--icon-bg); border-radius: 50%; }
 .weather-desc { color: var(--muted); text-transform: capitalize; }
 .weather-forecast { padding-top: 10px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--border); }
 </style>

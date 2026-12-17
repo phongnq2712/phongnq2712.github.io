@@ -30,6 +30,19 @@
 
           <span class="divider" aria-hidden="true"></span>
 
+          <button
+            class="nav-tab theme-toggle"
+            :title="theme.mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+            :aria-label="theme.mode === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+            @click="toggleTheme"
+          >
+            <svg v-if="theme.mode === 'dark'" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="5" />
+              <path d="M12 1v2 M12 21v2 M4.22 4.22l1.42 1.42 M18.36 18.36l1.42 1.42 M1 12h2 M21 12h2 M4.22 19.78l1.42-1.42 M18.36 5.64l1.42-1.42" />
+            </svg>
+            <svg v-else viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
+          </button>
+
           <div ref="account" class="account">
             <button
               v-if="!auth.session"
@@ -89,6 +102,7 @@ import CurrencyConverter from './components/CurrencyConverter.vue';
 import TechNotes from './components/TechNotes.vue';
 import LoginModal from './components/LoginModal.vue';
 import { auth, signOut } from './auth';
+import { theme, toggleTheme } from './theme';
 
 const TABS = [
   {
@@ -121,6 +135,7 @@ export default {
       tabs: TABS,
       currentTab: 'WeatherWidget',
       auth,
+      theme,
       showLogin: false,
       menuOpen: false
     };
@@ -141,6 +156,7 @@ export default {
     document.removeEventListener('click', this.closeMenuOutside);
   },
   methods: {
+    toggleTheme,
     closeMenuOutside(e) {
       if (this.menuOpen && !this.$refs.account.contains(e.target)) this.menuOpen = false;
     },
@@ -164,7 +180,7 @@ export default {
   position: sticky;
   top: 0;
   z-index: 10;
-  background: rgba(11, 16, 32, 0.65);
+  background: var(--nav-bg);
   backdrop-filter: blur(14px);
   border-bottom: 1px solid var(--border);
 }
@@ -208,7 +224,7 @@ export default {
   display: grid;
   gap: 10px;
   justify-items: start;
-  background: #121935;
+  background: var(--popover);
   border: 1px solid var(--border);
   border-radius: 14px;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
@@ -223,7 +239,7 @@ export default {
   padding: 2px 10px;
   font-size: 12px;
   font-weight: 600;
-  color: #08101f;
+  color: var(--on-accent);
   background: var(--gradient);
   border-radius: 999px;
 }
