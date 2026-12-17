@@ -39,7 +39,9 @@ export default {
 
           const currentTemp = data.list[0].main.temp;
           const description = data.list[0].weather[0].description;
-          const forecast = data.list.slice(8, 32, 8).map(f => `${f.main.temp}°C`).slice(0, 3).join(" | ");
+          const forecast = data.list.slice(8, 32, 8).map(f => `${Math.round(f.main.temp)}°C`).slice(0, 3).join(" | ");
+
+          const icon = data.list[0].weather[0].icon;
 
           const div = document.createElement('div');
           div.className = 'weather-item';
@@ -48,10 +50,12 @@ export default {
               <span class="city-flag">${city.flag}</span>
               <span class="city-name">${city.name}</span>
             </div>
-            <div class="weather-info">
-              <span class="temp-current">${currentTemp}°C</span>, ${description}<br>
-              <small>Next Days: ${forecast}</small>
+            <div class="weather-main">
+              <span class="temp-current">${Math.round(currentTemp)}°C</span>
+              <img class="weather-icon" src="https://openweathermap.org/img/wn/${icon}@2x.png" alt="${description}" />
             </div>
+            <div class="weather-desc">${description}</div>
+            <div class="weather-forecast">Next days: ${forecast}</div>
           `;
           weatherList.appendChild(div);
           setTimeout(() => {

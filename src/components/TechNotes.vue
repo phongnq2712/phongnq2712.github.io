@@ -192,75 +192,102 @@ export default {
 
 <style scoped>
 .notes-all {
-	max-width: 90%;
-	display: block;
+	max-width: 860px;
 	margin: 0 auto;
-	padding: 20px;
-	font-family: Arial, sans-serif;
+	text-align: left;
 }
+.notes-all > h2 { display: none; }
+
 .tabs {
 	display: flex;
-	gap: 10px;
+	flex-wrap: wrap;
+	gap: 8px;
 	margin-bottom: 20px;
 }
 .tabs button {
-	padding: 10px 15px;
-	border: none;
-	background-color: #eee;
-	cursor: pointer;
-	border-radius: 5px;
-	transition: background 0.3s;
+	border-radius: 999px;
+	padding: 8px 18px;
+	color: var(--muted);
 }
 .tabs button.active {
-	background-color: #007BFF;
-	color: white;
-	font-weight: bold;
+	color: #08101f;
+	font-weight: 600;
+	border-color: transparent;
+	background: var(--gradient);
 }
+
 .note-list {
-	padding-left: 20px;
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: grid;
+	gap: 12px;
 }
 .note-list li {
-	margin-bottom: 8px;
-	display: block;
-	text-align: left;
+	padding: 4px 20px;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius);
+	transition: border-color 0.2s, background 0.2s;
 }
+.note-list li:hover { border-color: rgba(124, 140, 255, 0.45); }
+
 .collapsible-header {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 12px 0;
+	font-size: 17px;
 	cursor: pointer;
+	user-select: none;
+}
+.note-body {
+	padding-bottom: 12px;
+	animation: reveal 0.25s ease;
+}
+@keyframes reveal {
+	from { opacity: 0; transform: translateY(-6px); }
+	to { opacity: 1; transform: none; }
 }
 .note-body :deep(h3) {
-	color: darkred;
+	margin: 20px 0 6px;
+	color: var(--accent-2);
 	font-size: 1em;
 }
 .note-body :deep(pre) {
 	overflow-x: auto;
-	background: #f6f6f6;
-	padding: 10px;
-	border-radius: 5px;
+	padding: 14px;
+	font-size: 13px;
+	line-height: 1.5;
+	color: #d6defa;
+	background: rgba(0, 0, 0, 0.35);
+	border: 1px solid var(--border);
+	border-radius: 10px;
 }
+
 .admin {
-	margin-top: 30px;
-	text-align: left;
+	margin-top: 36px;
+	padding-top: 20px;
+	border-top: 1px solid var(--border);
 }
 .admin input,
 .admin textarea {
 	display: block;
-	box-sizing: border-box;
 	width: 100%;
 	margin-bottom: 10px;
-	padding: 10px;
+	padding: 10px 12px;
 }
 .actions {
 	display: flex;
 	gap: 10px;
+	margin: 8px 0 12px;
 }
 .link {
 	border: none;
 	background: none;
-	color: #888;
-	cursor: pointer;
+	color: var(--muted);
 	padding: 0;
 }
-.error {
-	color: darkred;
-}
+.link:hover { background: none; color: var(--text); }
+.error { color: var(--danger); }
 </style>

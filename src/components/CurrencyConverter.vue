@@ -1,18 +1,19 @@
 <template>
   <div class="converter">
-    <label for="amount">Amount:</label>
-    <input type="number" v-model="amount" placeholder="Enter amount" />
+    <label for="amount">Amount</label>
+    <div class="row">
+      <input id="amount" type="number" v-model="amount" placeholder="Enter amount" @keyup.enter="convertCurrency" />
+      <select v-model="currency" aria-label="Currency">
+        <option value="CAD">🇨🇦 CAD</option>
+        <option value="USD">🇺🇸 USD</option>
+        <option value="AUD">🇦🇺 AUD</option>
+        <option value="NZD">🇳🇿 NZD</option>
+      </select>
+    </div>
 
-    <select v-model="currency">
-      <option value="CAD">CAD</option>
-      <option value="USD">USD</option>
-      <option value="AUD">AUD</option>
-      <option value="NZD">NZD</option>
-    </select>
+    <button class="primary" @click="convertCurrency">Convert to VND</button>
 
-    <button @click="convertCurrency">Convert</button>
-
-    <div id="conversion-result">{{ result }}</div>
+    <div v-if="result" id="conversion-result">{{ result }}</div>
   </div>
 </template>
 
@@ -54,12 +55,38 @@ export default {
 
 <style scoped>
 .converter {
-  margin-top: 20px;
+  max-width: 460px;
+  margin: 0 auto;
+  padding: 28px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
 }
-.converter input,
-.converter select,
-.converter button {
-  padding: 10px;
-  margin: 5px;
+label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.row input { flex: 1; min-width: 0; padding: 12px 14px; }
+.row select { padding: 12px; }
+.converter > button { width: 100%; padding: 12px; }
+#conversion-result {
+  margin-top: 20px;
+  padding: 16px;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 600;
+  border-radius: 12px;
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  background: rgba(34, 211, 238, 0.08);
 }
 </style>
