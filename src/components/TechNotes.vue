@@ -25,7 +25,7 @@
 				</h4>
 				<div v-if="openIds[note.id]">
 					<div class="note-body" v-html="render(note.content)"></div>
-					<div v-if="session" class="actions">
+					<div v-if="auth.isAdmin" class="actions">
 						<button @click="edit(note)">Edit</button>
 						<button @click="remove(note)">Delete</button>
 					</div>
@@ -33,35 +33,21 @@
 			</li>
 		</ul>
 
-		<!-- Admin: only logged-in users see the form. Supabase RLS enforces who can write. -->
-		<div class="admin">
-			<template v-if="session">
-				<form @submit.prevent="save">
-					<h3>{{ form.id ? 'Edit note' : 'New note' }}</h3>
-					<input v-model.trim="form.category" list="categories" placeholder="Category" required />
-					<datalist id="categories">
-						<option v-for="tab in tabs" :key="tab" :value="tab" />
-					</datalist>
-					<input v-model.trim="form.title" placeholder="Title" required />
-					<textarea v-model="form.content" rows="12" placeholder="Content (Markdown)" required></textarea>
-					<div class="actions">
-						<button type="submit" :disabled="saving">{{ form.id ? 'Update' : 'Post' }}</button>
-						<button v-if="form.id" type="button" @click="resetForm">Cancel</button>
-						<button type="button" @click="logout">Log out</button>
-					</div>
-				</form>
-			</template>
-
-			<form v-else-if="showLogin" @submit.prevent="login">
-				<input v-model.trim="email" type="email" placeholder="Email" autocomplete="username" required />
-				<input v-model="password" type="password" placeholder="Password" autocomplete="current-password" required />
+		<!-- Only admins see this. Supabase RLS enforces it on the server too (is_admin). -->
+		<div v-if="auth.isAdmin" class="admin">
+			<form @submit.prevent="save">
+				<h3>{{ form.id ? 'Edit note' : 'New note' }}</h3>
+				<input v-model.trim="form.category" list="categories" placeholder="Category" required />
+				<datalist id="categories">
+					<option v-for="tab in tabs" :key="tab" :value="tab" />
+				</datalist>
+				<input v-model.trim="form.title" placeholder="Title" required />
+				<textarea v-model="form.content" rows="12" placeholder="Content (Markdown)" required></textarea>
 				<div class="actions">
-					<button type="submit">Log in</button>
-					<button type="button" @click="showLogin = false">Cancel</button>
+					<button type="submit" :disabled="saving">{{ form.id ? 'Update' : 'Post' }}</button>
+					<button v-if="form.id" type="button" @click="resetForm">Cancel</button>
 				</div>
 			</form>
-
-			<button v-else class="link" @click="showLogin = true">Admin login</button>
 		</div>
 	</div>
 </template>
@@ -70,6 +56,7 @@
 import { marked } from 'marked';
 import DOMPurify from 'dompurify';
 import { supabase } from '../supabase';
+import { auth } from '../auth';
 
 const DEFAULT_TABS = ['Java', 'Magento', 'LeetCode'];
 
@@ -85,10 +72,7 @@ export default {
 			loading: true,
 			saving: false,
 			error: '',
-			session: null,
-			showLogin: false,
-			email: '',
-			password: '',
+			auth,
 			form: emptyForm('Java')
 		};
 	},
@@ -103,17 +87,13 @@ export default {
 	watch: {
 		activeTab(tab) {
 			if (!this.form.id) this.form.category = tab;
+		},
+		'auth.isAdmin'(isAdmin) {
+			if (!isAdmin) this.resetForm();
 		}
 	},
 	async created() {
-		const { data } = supabase.auth.onAuthStateChange((event, session) => {
-			this.session = session;
-		});
-		this.authListener = data.subscription;
 		await this.loadNotes();
-	},
-	beforeUnmount() {
-		this.authListener.unsubscribe();
 	},
 	methods: {
 		async loadNotes() {
@@ -127,23 +107,6 @@ export default {
 		},
 		toggle(id) {
 			this.openIds[id] = !this.openIds[id];
-		},
-		async login() {
-			this.error = '';
-			const { error } = await supabase.auth.signInWithPassword({
-				email: this.email,
-				password: this.password
-			});
-			if (error) {
-				this.error = `Login failed: ${error.message}`;
-				return;
-			}
-			this.password = '';
-			this.showLogin = false;
-		},
-		async logout() {
-			await supabase.auth.signOut();
-			this.resetForm();
 		},
 		resetForm() {
 			this.form = emptyForm(this.activeTab);
@@ -282,12 +245,5 @@ export default {
 	gap: 10px;
 	margin: 8px 0 12px;
 }
-.link {
-	border: none;
-	background: none;
-	color: var(--muted);
-	padding: 0;
-}
-.link:hover { background: none; color: var(--text); }
 .error { color: var(--danger); }
 </style>

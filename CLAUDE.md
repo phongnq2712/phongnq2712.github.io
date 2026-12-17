@@ -16,10 +16,12 @@ There is no test suite.
 
 Single-page Vue 3 app (Options API, Vue CLI 5 / webpack, not Vite) published as a GitHub Pages user site (`phongnq2712.github.io`).
 
-- [src/App.vue](src/App.vue) is the only shell: a hand-rolled tab bar driven by `currentTab` in `data()`. There is no vue-router. Adding a tab means adding a tab `<div>`, a `v-if` component line, and registering the component in `App.vue`.
-- Tabs are self-contained components in [src/components/](src/components/): `WeatherWidget`, `CurrencyConverter`, `TechNotes`. Each fetches its own data (OpenWeatherMap and exchangerate-api via `fetch`; `TechNotes` reads and writes the Supabase `notes` table, with schema, RLS policies and seed data in `supabase/notes.sql`).
-- Most styling is in the global [src/assets/styles.css](src/assets/styles.css); `TechNotes.vue` also has its own scoped styles. Remove a component's global CSS when deleting the component.
-- [src/supabase.js](src/supabase.js) exports a Supabase client configured from `VUE_APP_SUPABASE_URL` and `VUE_APP_SUPABASE_KEY`. Vue CLI only exposes env vars prefixed `VUE_APP_`. Locally these come from `.env.local` (untracked, do not commit).
+- [src/App.vue](src/App.vue) is the only shell: a hand-rolled tab bar driven by `currentTab` in `data()`. There is no vue-router. Adding a tab means adding an entry to the `TABS` array (id, label, hero title/subtitle, icon path) and registering the component in `App.vue`.
+- Tabs are self-contained components in [src/components/](src/components/): `WeatherWidget`, `CurrencyConverter`, `TechNotes`. `App.vue` renders the active one via `<component :is>` inside `keep-alive`, so tab ids in `TABS` must equal component names.
+- [src/supabase.js](src/supabase.js) exports the Supabase client from `VUE_APP_SUPABASE_URL` and `VUE_APP_SUPABASE_KEY` (Vue CLI only exposes `VUE_APP_` vars; locally they come from the untracked `.env.local`).
+- [src/auth.js](src/auth.js) is the shared reactive login state (`auth.session`, `auth.isAdmin`, `auth.ready`). Login/sign-up UI is `LoginModal.vue`, opened from the navbar. Components must wait for `auth.ready` before deciding what to load.
+- Two roles, both enforced by Supabase RLS (the UI checks are only for display): **admin** (row in `admins`, checked via the `is_admin()` RPC) can write `notes`; any logged-in **member** manages their own rows in `user_cities` (Weather). Guests see a hardcoded default city list. Schema and policies: `supabase/notes.sql`, then `supabase/accounts.sql`. These are run by hand in the Supabase SQL Editor and are not applied by deploys.
+- Styling: shared tokens (`--accent`, `--surface`, ...) and base element styles in [src/assets/styles.css](src/assets/styles.css); everything else is scoped in each component.
 
 ## Deployment
 
@@ -27,5 +29,6 @@ Pushing to `main` triggers [.github/workflows/deploy.yml](.github/workflows/depl
 
 ## Gotchas
 
+- Weather uses the OpenWeatherMap `q=City,CC` lookup; it is also used to validate a city before saving it.
 - Note content is Markdown from Supabase rendered with `v-html`; keep it passing through DOMPurify. `marked` is pinned to 4.x because newer versions fail to compile with this Vue CLI Babel setup.
 - The OpenWeatherMap and exchangerate-api keys are hardcoded in `WeatherWidget.vue` and `CurrencyConverter.vue`, unlike the Supabase config.

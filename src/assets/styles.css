@@ -82,57 +82,6 @@ button.primary:hover, button[type="submit"]:hover {
 
 :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 
-/* ---------- Weather (cards are built in WeatherWidget.vue with innerHTML) ---------- */
-#weather-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 16px;
-}
-#weather-list:empty::before {
-  content: "Loading weather…";
-  color: var(--muted);
-  grid-column: 1 / -1;
-}
-
-.weather-item {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 18px 20px;
-  text-align: left;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  backdrop-filter: blur(10px);
-  opacity: 0;
-  transform: translateY(14px);
-  transition: opacity 0.5s ease-out, transform 0.5s ease-out, border-color 0.2s, background 0.2s;
-}
-.weather-item:hover {
-  background: var(--surface-hover);
-  border-color: rgba(124, 140, 255, 0.5);
-  transform: translateY(-4px) !important;
-}
-
-.city-info { display: flex; align-items: center; gap: 10px; }
-.city-flag { font-size: 28px; }
-.city-name { font-weight: 600; font-size: 18px; }
-
-.weather-main { display: flex; align-items: center; justify-content: space-between; }
-.temp-current {
-  font-size: 40px;
-  font-weight: 700;
-  line-height: 1;
-  background: var(--gradient);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-.weather-icon { width: 64px; height: 64px; filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.4)); }
-.weather-desc { color: var(--muted); text-transform: capitalize; }
-.weather-forecast { color: var(--muted); font-size: 13px; border-top: 1px solid var(--border); padding-top: 10px; }
-
 /* ---------- Accessibility ---------- */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

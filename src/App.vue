@@ -27,6 +27,37 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="tab.icon" /></svg>
             <span>{{ tab.label }}</span>
           </button>
+
+          <span class="divider" aria-hidden="true"></span>
+
+          <div ref="account" class="account">
+            <button
+              v-if="!auth.session"
+              class="nav-tab"
+              @click="showLogin = true"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4 M10 17l5-5-5-5 M15 12H3" /></svg>
+              <span>Login</span>
+            </button>
+
+            <template v-else>
+              <button
+                :class="['nav-tab', menuOpen && 'active']"
+                aria-haspopup="menu"
+                :aria-expanded="menuOpen"
+                @click="menuOpen = !menuOpen"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8" /></svg>
+                <span>Account</span>
+                <i class="dot" aria-hidden="true"></i>
+              </button>
+              <div v-if="menuOpen" class="menu" role="menu">
+                <div class="menu-email">{{ auth.session.user.email }}</div>
+                <span class="badge">{{ auth.isAdmin ? 'Admin' : 'Member' }}</span>
+                <button role="menuitem" @click="logout">Log out</button>
+              </div>
+            </template>
+          </div>
         </nav>
       </div>
     </header>
@@ -44,6 +75,8 @@
       </transition>
     </main>
 
+    <LoginModal v-if="showLogin" @close="showLogin = false" />
+
     <footer class="footer">
       Built with Vue &amp; Supabase · Deployed with GitHub Actions
     </footer>
@@ -54,6 +87,8 @@
 import WeatherWidget from './components/WeatherWidget.vue';
 import CurrencyConverter from './components/CurrencyConverter.vue';
 import TechNotes from './components/TechNotes.vue';
+import LoginModal from './components/LoginModal.vue';
+import { auth, signOut } from './auth';
 
 const TABS = [
   {
@@ -80,16 +115,38 @@ const TABS = [
 ];
 
 export default {
-  components: { WeatherWidget, CurrencyConverter, TechNotes },
+  components: { WeatherWidget, CurrencyConverter, TechNotes, LoginModal },
   data() {
     return {
       tabs: TABS,
-      currentTab: 'WeatherWidget'
+      currentTab: 'WeatherWidget',
+      auth,
+      showLogin: false,
+      menuOpen: false
     };
   },
   computed: {
     current() {
-      return this.tabs.find((t) => t.id === this.currentTab);
+      const tab = this.tabs.find((t) => t.id === this.currentTab);
+      if (tab.id === 'WeatherWidget' && this.auth.session) {
+        return { ...tab, title: 'My weather', subtitle: 'Your own list of cities. Add, edit or remove them anytime.' };
+      }
+      return tab;
+    }
+  },
+  mounted() {
+    document.addEventListener('click', this.closeMenuOutside);
+  },
+  beforeUnmount() {
+    document.removeEventListener('click', this.closeMenuOutside);
+  },
+  methods: {
+    closeMenuOutside(e) {
+      if (this.menuOpen && !this.$refs.account.contains(e.target)) this.menuOpen = false;
+    },
+    async logout() {
+      this.menuOpen = false;
+      await signOut();
     }
   }
 };
@@ -116,7 +173,7 @@ export default {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  max-width: 1100px;
+  max-width: 1280px;
   margin: 0 auto;
   padding: 12px 20px;
 }
@@ -131,7 +188,46 @@ export default {
 }
 .logo { width: 32px; height: 32px; }
 
-.tabs-nav { display: flex; gap: 6px; }
+.tabs-nav { display: flex; align-items: center; gap: 6px; }
+.divider { width: 1px; height: 22px; margin: 0 4px; background: var(--border); }
+.account { position: relative; }
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px #34d399;
+}
+.menu {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 20;
+  min-width: 220px;
+  padding: 14px;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  background: #121935;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+  animation: drop 0.15s ease;
+}
+@keyframes drop {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+.menu-email { max-width: 100%; overflow-wrap: anywhere; font-size: 14px; }
+.badge {
+  padding: 2px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #08101f;
+  background: var(--gradient);
+  border-radius: 999px;
+}
+.menu button { width: 100%; }
 .nav-tab {
   display: flex;
   align-items: center;
@@ -161,7 +257,7 @@ export default {
 
 /* Hero */
 .hero {
-  max-width: 1100px;
+  max-width: 1280px;
   width: 100%;
   margin: 0 auto;
   padding: 48px 20px 24px;
@@ -183,7 +279,7 @@ export default {
 .page {
   flex: 1;
   width: 100%;
-  max-width: 1100px;
+  max-width: 1280px;
   margin: 0 auto;
   padding: 12px 20px 40px;
 }
@@ -208,6 +304,7 @@ export default {
   .nav-tab span { display: none; }
   .nav-tab { padding: 10px 14px; }
   .nav-tab.active span { display: inline; }
+  .divider { display: none; }
   .hero { padding-top: 32px; }
 }
 </style>
