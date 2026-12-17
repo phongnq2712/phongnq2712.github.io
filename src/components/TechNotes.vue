@@ -29,22 +29,43 @@
 		</p>
 
 		<ul class="note-list">
-			<li v-for="note in visibleNotes" :key="note.id">
-				<h4 class="collapsible-header" @click="toggle(note.id)">
-					<span>{{ openIds[note.id] ? '➖' : '➕' }}</span>
-					{{ note.title }}
-				</h4>
+			<li v-for="note in visibleNotes" :key="note.id" :class="{ 'is-disabled': isDisabled(note) }">
+				<div class="note-head">
+					<h4 class="collapsible-header" @click="toggle(note.id)">
+						<span>{{ openIds[note.id] ? '➖' : '➕' }}</span>
+						{{ note.title }}
+					</h4>
+
+					<!-- Admin controls for this note -->
+					<div v-if="auth.isAdmin" class="admin-actions">
+						<button
+							v-if="hasEnabled"
+							type="button"
+							class="switch"
+							role="switch"
+							:aria-checked="!isDisabled(note)"
+							:title="isDisabled(note) ? 'Hidden from visitors. Click to show it' : 'Visible to everyone. Click to hide it'"
+							@click="toggleEnabled(note)"
+						>
+							<span class="knob"></span>
+							{{ isDisabled(note) ? 'Hidden' : 'Visible' }}
+						</button>
+						<button class="icon-btn" title="Edit note" aria-label="Edit note" @click="edit(note)">
+							<svg viewBox="0 0 24 24"><path d="M12 20h9 M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
+						</button>
+						<button class="icon-btn" title="Delete note" aria-label="Delete note" @click="remove(note)">
+							<svg viewBox="0 0 24 24"><path d="M3 6h18 M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6 M10 11v6 M14 11v6 M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
+						</button>
+					</div>
+				</div>
 				<div class="meta">
+					<span v-if="isDisabled(note)" class="chip hidden-chip">Hidden from visitors</span>
 					<span v-if="filtering" class="chip category">{{ note.category }}</span>
 					<button v-for="tag in tagsOf(note)" :key="tag" class="chip" @click="activeTag = tag">#{{ tag }}</button>
 					<span class="read-time">{{ readTime(note) }} min read</span>
 				</div>
 				<div v-if="openIds[note.id]">
 					<div class="note-body" @click="onBodyClick" v-html="render(note.content)"></div>
-					<div v-if="auth.isAdmin" class="actions">
-						<button @click="edit(note)">Edit</button>
-						<button @click="remove(note)">Delete</button>
-					</div>
 				</div>
 			</li>
 		</ul>
@@ -60,6 +81,9 @@
 				<input v-model.trim="form.title" placeholder="Title" required />
 				<input v-if="hasTags" v-model="form.tagsText" placeholder="Tags, separated by commas (e.g. java, oop)" />
 				<textarea v-model="form.content" rows="12" placeholder="Content (Markdown)" required></textarea>
+				<label v-if="hasEnabled" class="check">
+					<input v-model="form.enabled" type="checkbox" /> Visible to visitors
+				</label>
 				<div class="actions">
 					<button type="submit" :disabled="saving">{{ form.id ? 'Update' : 'Post' }}</button>
 					<button v-if="form.id" type="button" @click="resetForm">Cancel</button>
@@ -121,7 +145,7 @@ const DEFAULT_TABS = ['Java', 'Magento', 'LeetCode'];
 // "Spring Boot" -> "spring-boot", used in links like /notes#spring-boot
 const slug = (text) => text.toLowerCase().trim().replace(/\s+/g, '-');
 
-const emptyForm = (category) => ({ id: null, category, title: '', tagsText: '', content: '' });
+const emptyForm = (category) => ({ id: null, category, title: '', tagsText: '', content: '', enabled: true });
 
 const parseTags = (text) =>
 	[...new Set(text.split(',').map((t) => t.trim().toLowerCase().replace(/^#/, '')).filter(Boolean))].slice(0, 8);
@@ -143,8 +167,16 @@ export default {
 		};
 	},
 	computed: {
+		// Hidden notes are only shown to admins. The database enforces this too (notes-visibility.sql).
+		shownNotes() {
+			return this.notes.filter((n) => !this.isDisabled(n) || this.auth.isAdmin);
+		},
 		tabs() {
-			return [...new Set([...DEFAULT_TABS, ...this.notes.map((n) => n.category)])];
+			return [...new Set([...DEFAULT_TABS, ...this.shownNotes.map((n) => n.category)])];
+		},
+		// Only send `enabled` once the database has the column
+		hasEnabled() {
+			return !this.notes.length || 'enabled' in this.notes[0];
 		},
 		filtering() {
 			return !!(this.query || this.activeTag);
@@ -154,12 +186,12 @@ export default {
 			return !this.notes.length || 'tags' in this.notes[0];
 		},
 		visibleNotes() {
-			if (!this.filtering) return this.notes.filter((n) => n.category === this.activeTab);
+			if (!this.filtering) return this.shownNotes.filter((n) => n.category === this.activeTab);
 
 			const q = this.query.toLowerCase();
 			// "#java" searches tags only; plain text searches everything
 			const tagSearch = q.startsWith('#') ? q.slice(1) : null;
-			return this.notes.filter((n) => {
+			return this.shownNotes.filter((n) => {
 				if (this.activeTag && !this.tagsOf(n).includes(this.activeTag)) return false;
 				if (tagSearch !== null) return this.tagsOf(n).some((t) => t.includes(tagSearch));
 				if (!q) return true;
@@ -173,6 +205,7 @@ export default {
 		},
 		'auth.isAdmin'(isAdmin) {
 			if (!isAdmin) this.resetForm();
+			this.loadNotes(); // admins receive hidden notes too, everyone else does not
 		}
 	},
 	async created() {
@@ -213,6 +246,22 @@ export default {
 				this.applyHash(); // categories from the database are known now
 			}
 		},
+		isDisabled(note) {
+			return note.enabled === false;
+		},
+		async toggleEnabled(note) {
+			this.error = '';
+			const { data, error } = await supabase
+				.from('notes')
+				.update({ enabled: this.isDisabled(note) })
+				.eq('id', note.id)
+				.select();
+			if (error || !data.length) {
+				this.error = `Could not change visibility: ${error ? error.message : 'not allowed'}`;
+				return;
+			}
+			await this.loadNotes();
+		},
 		tagsOf(note) {
 			return note.tags || [];
 		},
@@ -247,16 +296,18 @@ export default {
 				category: note.category,
 				title: note.title,
 				tagsText: this.tagsOf(note).join(', '),
-				content: note.content
+				content: note.content,
+				enabled: !this.isDisabled(note)
 			};
 			this.$nextTick(() => this.$el.querySelector('.admin').scrollIntoView({ behavior: 'smooth' }));
 		},
 		async save() {
 			this.saving = true;
 			this.error = '';
-			const { id, category, title, content, tagsText } = this.form;
+			const { id, category, title, content, tagsText, enabled } = this.form;
 			const fields = { category, title, content };
 			if (this.hasTags) fields.tags = parseTags(tagsText);
+			if (this.hasEnabled) fields.enabled = enabled;
 			const table = supabase.from('notes');
 			const query = id ? table.update(fields).eq('id', id) : table.insert(fields);
 			const { data, error } = await query.select();
@@ -367,6 +418,56 @@ export default {
 }
 .note-list li:hover { border-color: rgba(124, 140, 255, 0.45); }
 
+.note-head { display: flex; align-items: center; gap: 12px; }
+.note-head .collapsible-header { flex: 1; min-width: 0; }
+.is-disabled { border-style: dashed; }
+.is-disabled .collapsible-header,
+.is-disabled .meta { opacity: 0.6; }
+.chip.hidden-chip { color: var(--danger); border-color: var(--danger); }
+
+.admin-actions { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
+.icon-btn { width: 30px; height: 30px; padding: 0; display: grid; place-items: center; }
+.icon-btn svg {
+	width: 15px;
+	height: 15px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.switch {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	padding: 3px 12px 3px 3px;
+	font-size: 12px;
+	color: var(--muted);
+	border-radius: 999px;
+}
+.knob {
+	position: relative;
+	width: 34px;
+	height: 18px;
+	background: var(--border);
+	border-radius: 999px;
+	transition: background 0.2s;
+}
+.knob::after {
+	content: '';
+	position: absolute;
+	top: 2px;
+	left: 2px;
+	width: 14px;
+	height: 14px;
+	background: #fff;
+	border-radius: 50%;
+	transition: transform 0.2s;
+}
+.switch[aria-checked='true'] { color: var(--text); }
+.switch[aria-checked='true'] .knob { background: var(--gradient); }
+.switch[aria-checked='true'] .knob::after { transform: translateX(16px); }
+
 .collapsible-header {
 	display: flex;
 	align-items: center;
@@ -464,6 +565,14 @@ export default {
 	margin-bottom: 10px;
 	padding: 10px 12px;
 }
+.check {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 10px;
+	color: var(--muted);
+}
+.admin .check input { display: inline; width: auto; margin: 0; }
 .actions {
 	display: flex;
 	gap: 10px;

@@ -252,9 +252,6 @@ So Object A is unreachable → eligible for GC
 
 emp1 is still valid, pointing to Object B.
 ```$note$),
-($note$PHP$note$, $note$PHP basics$note$, $note$- Superglobals: $_GET, $_POST, $_SESSION
-- PDO for secure database connections
-- Include vs require$note$),
 ($note$LeetCode$note$, $note$Group Anagrams 🚀$note$, $note$Given an array of strings strs, group the anagrams together. You can return the answer in any order.
 
 Example 1:

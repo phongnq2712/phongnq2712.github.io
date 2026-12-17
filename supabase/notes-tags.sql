@@ -7,5 +7,4 @@ alter table public.notes
 -- Starter tags for the notes created by notes.sql (only where none are set yet)
 update public.notes set tags = '{java,oop,design}'     where tags = '{}' and title like 'SOLID%';
 update public.notes set tags = '{java,jvm,memory}'     where tags = '{}' and title like 'Garbage Collector%';
-update public.notes set tags = '{php,basics}'          where tags = '{}' and title = 'PHP basics';
 update public.notes set tags = '{leetcode,hashmap,sorting}' where tags = '{}' and title like 'Group Anagrams%';
