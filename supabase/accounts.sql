@@ -53,13 +53,28 @@ create policy "read own cities" on public.user_cities
   for select to authenticated
   using (user_id = (select auth.uid()));
 
+-- Counting rows must happen in a security definer function. Counting inside the
+-- policy itself makes Postgres report "infinite recursion detected in policy".
+create or replace function public.my_city_count()
+returns integer
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select count(*)::int from public.user_cities where user_id = auth.uid();
+$$;
+
+revoke all on function public.my_city_count() from public;
+grant execute on function public.my_city_count() to authenticated;
+
 -- Max 20 cities per user
 drop policy if exists "add own cities" on public.user_cities;
 create policy "add own cities" on public.user_cities
   for insert to authenticated
   with check (
     user_id = (select auth.uid())
-    and (select count(*) from public.user_cities where user_id = (select auth.uid())) < 20
+    and public.my_city_count() < 20
   );
 
 drop policy if exists "update own cities" on public.user_cities;
