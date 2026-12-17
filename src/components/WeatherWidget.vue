@@ -6,7 +6,37 @@
     </div>
 
     <form v-if="formOpen" class="city-form" @submit.prevent="saveCity">
-      <input ref="nameInput" v-model.trim="form.name" placeholder="City (e.g. Paris)" maxlength="80" required />
+      <div class="combo">
+        <input
+          ref="nameInput"
+          v-model.trim="form.name"
+          placeholder="Start typing a city (e.g. Paris)"
+          maxlength="80"
+          autocomplete="off"
+          role="combobox"
+          aria-autocomplete="list"
+          :aria-expanded="suggestOpen && suggestions.length > 0"
+          required
+          @input="onNameInput"
+          @keydown="onNameKeydown"
+          @blur="suggestOpen = false"
+        />
+        <ul v-if="suggestOpen && suggestions.length" class="suggestions" role="listbox">
+          <li
+            v-for="(item, i) in suggestions"
+            :key="item.id"
+            role="option"
+            :aria-selected="i === activeIdx"
+            :class="{ active: i === activeIdx }"
+            @mousedown.prevent="pickSuggestion(item)"
+            @mouseenter="activeIdx = i"
+          >
+            <span class="s-flag">{{ flag(item.country) }}</span>
+            <span class="s-name">{{ item.name }}</span>
+            <span class="s-meta">{{ [item.region, item.countryName].filter(Boolean).join(', ') }}</span>
+          </li>
+        </ul>
+      </div>
       <input
         v-model.trim="form.country"
         class="country"
@@ -23,8 +53,8 @@
     <p v-if="loading" class="muted">Loading cities...</p>
 
     <div v-else-if="!cities.length" class="empty">
-      <p>You haven't added any cities yet.</p>
-      <button class="primary" :disabled="saving" @click="addDefaults">Start with the default cities</button>
+      <p>Your list is empty.</p>
+      <button class="primary" :disabled="saving" @click="addDefaults">Restore the default cities</button>
     </div>
 
     <transition-group name="card" tag="div" class="grid" appear>
@@ -91,6 +121,11 @@ export default {
       message: '',
       formOpen: false,
       form: emptyForm(),
+      suggestions: [],
+      suggestOpen: false,
+      activeIdx: -1,
+      suggestSeq: 0,
+      suggestTimer: null,
       weatherAPIKey: '7a6fcb24abbfed747d57e54dbb9d1906'
     };
   },
@@ -125,13 +160,21 @@ export default {
       if (!auth.session) {
         this.cities = DEFAULT_CITIES.map((c, i) => ({ ...c, id: `default-${i}` }));
       } else {
-        const { data, error } = await supabase.from('user_cities').select('*').order('id');
+        let { data, error } = await supabase.from('user_cities').select('*').order('id');
         if (error) {
           this.message = `Could not load your cities: ${error.message}`;
-          this.cities = [];
-        } else {
-          this.cities = data;
+          data = [];
+        } else if (!auth.session.user.user_metadata?.cities_seeded) {
+          // First visit: start every member with the default cities (once only,
+          // so cities they delete later don't come back).
+          if (!data.length) {
+            const seeded = await supabase.from('user_cities').insert(DEFAULT_CITIES).select();
+            if (seeded.error) this.message = `Could not add the default cities: ${seeded.error.message}`;
+            else data = seeded.data;
+          }
+          await supabase.auth.updateUser({ data: { cities_seeded: true } });
         }
+        this.cities = data;
       }
       this.loading = false;
       this.cities.forEach((city) => this.loadWeather(city));
@@ -165,6 +208,60 @@ export default {
       }
     },
 
+    onNameInput() {
+      clearTimeout(this.suggestTimer);
+      const q = this.form.name;
+      if (q.length < 2) {
+        this.suggestions = [];
+        return;
+      }
+      this.suggestTimer = setTimeout(() => this.fetchSuggestions(q), 250);
+    },
+    async fetchSuggestions(q) {
+      const seq = ++this.suggestSeq;
+      try {
+        const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`;
+        const response = await fetch(url);
+        const data = await response.json();
+        if (seq !== this.suggestSeq) return; // a newer search replaced this one
+        this.suggestions = (data.results || [])
+          .filter((r) => r.country_code)
+          .map((r) => ({
+            id: r.id,
+            name: r.name,
+            country: r.country_code,
+            region: r.admin1 || '',
+            countryName: r.country || ''
+          }));
+        this.activeIdx = -1;
+        this.suggestOpen = true;
+      } catch (error) {
+        this.suggestions = []; // typing still works without suggestions
+      }
+    },
+    pickSuggestion(item) {
+      this.form.name = item.name;
+      this.form.country = item.country;
+      this.suggestions = [];
+      this.suggestOpen = false;
+    },
+    onNameKeydown(e) {
+      const n = this.suggestions.length;
+      if (!this.suggestOpen || !n) return;
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        this.activeIdx = (this.activeIdx + 1) % n;
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        this.activeIdx = (this.activeIdx - 1 + n) % n;
+      } else if (e.key === 'Enter' && this.activeIdx >= 0) {
+        e.preventDefault(); // pick the highlighted city instead of submitting
+        this.pickSuggestion(this.suggestions[this.activeIdx]);
+      } else if (e.key === 'Escape') {
+        this.suggestOpen = false;
+      }
+    },
+
     openForm(city) {
       this.message = '';
       this.form = city ? { id: city.id, name: city.name, country: city.country } : emptyForm();
@@ -172,6 +269,9 @@ export default {
       this.$nextTick(() => this.$refs.nameInput && this.$refs.nameInput.focus());
     },
     closeForm() {
+      clearTimeout(this.suggestTimer);
+      this.suggestions = [];
+      this.suggestOpen = false;
       this.formOpen = false;
       this.form = emptyForm();
     },
@@ -186,7 +286,10 @@ export default {
         this.weather[this.cityKey(fields)] = await this.requestWeather(fields.name, fields.country);
       } catch (error) {
         this.saving = false;
-        this.message = `Couldn't find "${fields.name}". Check the spelling or the country code.`;
+        this.message =
+          error.message === 'City not found'
+            ? `The weather service doesn't know "${fields.name}". Pick a city from the suggestions.`
+            : `Could not reach the weather service: ${error.message}`;
         return;
       }
 
@@ -241,6 +344,34 @@ export default {
   border-radius: var(--radius);
 }
 .city-form input { padding: 10px 12px; flex: 1; min-width: 160px; }
+.combo { position: relative; flex: 1; min-width: 200px; display: flex; }
+.combo input { width: 100%; }
+.suggestions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  margin: 6px 0 0;
+  padding: 6px;
+  list-style: none;
+  text-align: left;
+  background: #121935;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+}
+.suggestions li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 8px 10px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.suggestions li.active { background: rgba(124, 140, 255, 0.2); }
+.s-name { font-weight: 600; }
+.s-meta { overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .city-form .country { flex: 0 0 120px; min-width: 0; text-transform: uppercase; }
 
 .muted { color: var(--muted); }
