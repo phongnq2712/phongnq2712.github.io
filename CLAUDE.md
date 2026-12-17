@@ -16,7 +16,7 @@ There is no test suite.
 
 Single-page Vue 3 app (Options API, Vue CLI 5 / webpack, not Vite) published as a GitHub Pages user site (`phongnq2712.github.io`).
 
-- [src/App.vue](src/App.vue) is the only shell: a hand-rolled tab bar driven by `currentTab` in `data()`. There is no vue-router. Adding a tab means adding an entry to the `TABS` array (id, label, hero title/subtitle, icon path) and registering the component in `App.vue`.
+- [src/App.vue](src/App.vue) is the only shell: a hand-rolled tab bar driven by `currentTab` in `data()`. There is no vue-router: each tab has a real path (`/`, `/currency`, `/notes`) handled with `history.pushState` + a `popstate` listener, and the nav items are real `<a href>` links. Adding a tab means adding an entry to the `TABS` array (id, path, label, hero title/subtitle, icon path) and registering the component in `App.vue`. The Notes tab keeps its category in the URL hash (`/notes#magento`, see `applyHash`/`selectTab` in `TechNotes.vue`); ignore other hashes, because Supabase puts auth tokens in the hash on email-confirm redirects.
 - Tabs are self-contained components in [src/components/](src/components/): `WeatherWidget`, `CurrencyConverter`, `TechNotes`. `App.vue` renders the active one via `<component :is>` inside `keep-alive`, so tab ids in `TABS` must equal component names.
 - [src/supabase.js](src/supabase.js) exports the Supabase client from `VUE_APP_SUPABASE_URL` and `VUE_APP_SUPABASE_KEY` (Vue CLI only exposes `VUE_APP_` vars; locally they come from the untracked `.env.local`).
 - [src/auth.js](src/auth.js) is the shared reactive login state (`auth.session`, `auth.isAdmin`, `auth.ready`). Login/sign-up UI is `LoginModal.vue`, opened from the navbar. Components must wait for `auth.ready` before deciding what to load.
@@ -27,7 +27,7 @@ Single-page Vue 3 app (Options API, Vue CLI 5 / webpack, not Vite) published as 
 
 ## Deployment
 
-Pushing to `main` triggers [.github/workflows/deploy.yml](.github/workflows/deploy.yml). It runs `npm install` and `npm run build` on Node 18, then publishes `dist/` to the `gh-pages` branch with `peaceiris/actions-gh-pages`. The Supabase vars are injected at build time from the repo secrets `VUE_APP_SUPABASE_URL` and `VUE_APP_SUPABASE_KEY`. Anything pushed to `main` goes live, so a push is effectively a release.
+Pushing to `main` triggers [.github/workflows/deploy.yml](.github/workflows/deploy.yml). It runs `npm install` and `npm run build` on Node 18, then publishes `dist/` to the `gh-pages` branch with `peaceiris/actions-gh-pages`. The Supabase vars are injected at build time from the repo secrets `VUE_APP_SUPABASE_URL` and `VUE_APP_SUPABASE_KEY`. GitHub Pages cannot rewrite URLs, so the workflow copies `dist/index.html` to `dist/404.html`; that is what makes direct visits to `/notes` load the app. Sign-up confirmation emails return to `window.location.origin` (`emailRedirectTo` in `auth.js`), which must also be listed in Supabase Authentication > URL Configuration (Site URL and Redirect URLs). Anything pushed to `main` goes live, so a push is effectively a release.
 
 ## Gotchas
 

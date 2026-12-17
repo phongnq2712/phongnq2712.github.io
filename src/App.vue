@@ -17,16 +17,17 @@
         </div>
 
         <nav class="tabs-nav" aria-label="Sections">
-          <button
+          <a
             v-for="tab in tabs"
             :key="tab.id"
+            :href="tab.path"
             :class="['nav-tab', currentTab === tab.id && 'active']"
             :aria-current="currentTab === tab.id ? 'page' : null"
-            @click="currentTab = tab.id"
+            @click="onNav($event, tab)"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="tab.icon" /></svg>
             <span>{{ tab.label }}</span>
-          </button>
+          </a>
 
           <span class="divider" aria-hidden="true"></span>
 
@@ -107,6 +108,7 @@ import { theme, toggleTheme } from './theme';
 const TABS = [
   {
     id: 'WeatherWidget',
+    path: '/',
     label: 'Weather',
     title: 'Weather around the world',
     subtitle: 'Live conditions in the cities that matter to me.',
@@ -114,6 +116,7 @@ const TABS = [
   },
   {
     id: 'CurrencyConverter',
+    path: '/currency',
     label: 'Currency',
     title: 'Currency converter',
     subtitle: 'Convert CAD, USD, AUD and NZD to Vietnamese dong.',
@@ -121,6 +124,7 @@ const TABS = [
   },
   {
     id: 'TechNotes',
+    path: '/notes',
     label: 'Notes',
     title: 'Tech notes',
     subtitle: 'Things I learned: Java, PHP, LeetCode and more.',
@@ -128,12 +132,18 @@ const TABS = [
   }
 ];
 
+// Each tab has its own address, e.g. phongnq2712.github.io/notes
+const tabForPath = (pathname) => {
+  const path = pathname.replace(/\/+$/, '') || '/';
+  return TABS.find((t) => t.path === path) || TABS[0];
+};
+
 export default {
   components: { WeatherWidget, CurrencyConverter, TechNotes, LoginModal },
   data() {
     return {
       tabs: TABS,
-      currentTab: 'WeatherWidget',
+      currentTab: tabForPath(window.location.pathname).id,
       auth,
       theme,
       showLogin: false,
@@ -149,13 +159,35 @@ export default {
       return tab;
     }
   },
+  watch: {
+    currentTab: {
+      immediate: true,
+      handler() {
+        document.title = `${this.current.label} · Phong's Hub`;
+      }
+    }
+  },
   mounted() {
     document.addEventListener('click', this.closeMenuOutside);
+    window.addEventListener('popstate', this.syncFromUrl); // back / forward buttons
   },
   beforeUnmount() {
     document.removeEventListener('click', this.closeMenuOutside);
+    window.removeEventListener('popstate', this.syncFromUrl);
   },
   methods: {
+    onNav(event, tab) {
+      // let the browser handle Ctrl/Cmd/Shift-click ("open in new tab")
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      if (tab.id === this.currentTab) return;
+      window.history.pushState(null, '', tab.path);
+      this.currentTab = tab.id;
+      window.scrollTo(0, 0);
+    },
+    syncFromUrl() {
+      this.currentTab = tabForPath(window.location.pathname).id;
+    },
     toggleTheme,
     closeMenuOutside(e) {
       if (this.menuOpen && !this.$refs.account.contains(e.target)) this.menuOpen = false;
@@ -246,6 +278,8 @@ export default {
 .menu button { width: 100%; }
 .nav-tab {
   display: flex;
+  text-decoration: none;
+  cursor: pointer;
   align-items: center;
   gap: 8px;
   padding: 8px 14px;

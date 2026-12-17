@@ -30,6 +30,11 @@ jobs:
           VUE_APP_SUPABASE_URL: ${{ secrets.VUE_APP_SUPABASE_URL }}
           VUE_APP_SUPABASE_KEY: ${{ secrets.VUE_APP_SUPABASE_KEY }}
 
+      # GitHub Pages has no URL rewriting. Serving the app as 404.html makes
+      # direct visits to /notes, /currency, ... load the app instead of an error page.
+      - name: SPA fallback for deep links
+        run: cp dist/index.html dist/404.html
+
       - name: Deploy to GitHub Pages
         uses: peaceiris/actions-gh-pages@v3
         with:

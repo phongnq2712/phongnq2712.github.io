@@ -33,7 +33,13 @@ export function signIn(email, password) {
 }
 
 export function signUp(email, password) {
-  return supabase.auth.signUp({ email, password });
+  // Where the "Confirm your email" link sends the user back to.
+  // This address must also be allowed in Supabase > Authentication > URL Configuration.
+  return supabase.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: `${window.location.origin}/` }
+  });
 }
 
 export function signOut() {

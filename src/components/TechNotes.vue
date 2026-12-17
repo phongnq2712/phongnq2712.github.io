@@ -2,7 +2,7 @@
 	<div class="notes-all">
 		<div class="search">
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M21 21l-4.35-4.35" /></svg>
-			<input v-model.trim="query" type="search" placeholder="Search notes, code and tags..." aria-label="Search notes" />
+			<input v-model.trim="query" type="search" placeholder="Search notes, code, or #tags..." aria-label="Search notes" />
 		</div>
 
 		<div v-if="!filtering" class="tabs">
@@ -10,7 +10,7 @@
 				v-for="tab in tabs"
 				:key="tab"
 				:class="{ active: activeTab === tab }"
-				@click="activeTab = tab"
+				@click="selectTab(tab)"
 			>
 				{{ tab }}
 			</button>
@@ -118,6 +118,9 @@ renderer.code = (code, infostring) => {
 
 const DEFAULT_TABS = ['Java', 'Magento', 'LeetCode'];
 
+// "Spring Boot" -> "spring-boot", used in links like /notes#spring-boot
+const slug = (text) => text.toLowerCase().trim().replace(/\s+/g, '-');
+
 const emptyForm = (category) => ({ id: null, category, title: '', tagsText: '', content: '' });
 
 const parseTags = (text) =>
@@ -154,8 +157,11 @@ export default {
 			if (!this.filtering) return this.notes.filter((n) => n.category === this.activeTab);
 
 			const q = this.query.toLowerCase();
+			// "#java" searches tags only; plain text searches everything
+			const tagSearch = q.startsWith('#') ? q.slice(1) : null;
 			return this.notes.filter((n) => {
 				if (this.activeTag && !this.tagsOf(n).includes(this.activeTag)) return false;
+				if (tagSearch !== null) return this.tagsOf(n).some((t) => t.includes(tagSearch));
 				if (!q) return true;
 				return `${n.title}\n${n.category}\n${this.tagsOf(n).join(' ')}\n${n.content}`.toLowerCase().includes(q);
 			});
@@ -172,12 +178,40 @@ export default {
 	async created() {
 		await this.loadNotes();
 	},
+	// The page is kept alive between tabs, so listen only while it is visible
+	activated() {
+		window.addEventListener('hashchange', this.applyHash);
+		this.applyHash();
+	},
+	deactivated() {
+		window.removeEventListener('hashchange', this.applyHash);
+	},
 	methods: {
+		// URL -> tab. /notes#magento opens the Magento tab.
+		applyHash() {
+			if (window.location.pathname.replace(/\/+$/, '') !== '/notes') return; // another tab is showing
+			const wanted = decodeURIComponent(window.location.hash.slice(1)).toLowerCase();
+			const tab = this.tabs.find((t) => slug(t) === wanted);
+			if (tab) {
+				this.activeTab = tab;
+			} else if (!wanted) {
+				// no category in the link yet: show which one is open
+				window.history.replaceState(null, '', `${window.location.pathname}#${slug(this.activeTab)}`);
+			}
+		},
+		// tab -> URL
+		selectTab(tab) {
+			this.activeTab = tab;
+			window.location.hash = slug(tab);
+		},
 		async loadNotes() {
 			const { data, error } = await supabase.from('notes').select('*').order('id');
 			this.loading = false;
 			this.error = error ? `Could not load notes: ${error.message}` : '';
-			if (!error) this.notes = data;
+			if (!error) {
+				this.notes = data;
+				this.applyHash(); // categories from the database are known now
+			}
 		},
 		tagsOf(note) {
 			return note.tags || [];
@@ -236,7 +270,7 @@ export default {
 			this.openIds[data[0].id] = true;
 			this.query = '';
 			this.activeTag = '';
-			this.activeTab = data[0].category;
+			this.selectTab(data[0].category);
 			this.resetForm();
 			await this.loadNotes();
 		},
@@ -256,8 +290,7 @@ export default {
 
 <style scoped>
 .notes-all {
-	max-width: 860px;
-	margin: 0 auto;
+	width: 100%;
 	text-align: left;
 }
 
@@ -359,6 +392,9 @@ export default {
 	from { opacity: 0; transform: translateY(-6px); }
 	to { opacity: 1; transform: none; }
 }
+.note-body :deep(p),
+.note-body :deep(ul),
+.note-body :deep(ol) { max-width: 110ch; } /* keep prose readable; code blocks use the full width */
 .note-body :deep(h3) {
 	margin: 20px 0 6px;
 	color: var(--accent-2);
