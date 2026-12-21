@@ -6,7 +6,7 @@
 					v-for="topic in topicTabs"
 					:key="topic.id"
 					:class="{ active: activeTopic === topic.id }"
-					@click="activeTopic = topic.id"
+					@click="selectTopic(topic.id)"
 				>
 					{{ topic.label }}
 					<span v-if="counts[topic.id]" class="count">{{ counts[topic.id] }}</span>
@@ -19,6 +19,12 @@
 				</button>
 			</div>
 		</div>
+
+		<!-- the Kafka tab is a full beginner's guide, followed by the Kafka news -->
+		<template v-if="activeTopic === 'kafka'">
+			<KafkaGuide />
+			<h2 id="k-news" class="news-heading">Latest Kafka news</h2>
+		</template>
 
 		<p v-if="error" class="error">{{ error }}</p>
 		<p v-if="loading && !items.length" class="muted">Fetching the latest news...</p>
@@ -47,6 +53,8 @@
 </template>
 
 <script>
+import KafkaGuide from './KafkaGuide.vue';
+
 // Free APIs that allow requests from the browser (CORS), no key needed:
 // - dev.to articles by tag (the main source for Java and Magento)
 // - Hacker News stories through the Algolia search API (good for AI and Java)
@@ -54,10 +62,11 @@ const TOPICS = [
 	// `match` is checked against Hacker News titles: Algolia does prefix matching, so "java" also finds "JavaScript"
 	{ id: 'java', label: 'Java', devto: ['java'], hn: 'java', match: /\b(java|jdk|jvm|spring boot|kotlin)\b/i },
 	{ id: 'magento', label: 'Magento', devto: ['magento'], hn: 'magento', match: /\b(magento|adobe commerce)\b/i },
-	{ id: 'ai', label: 'AI', devto: ['ai'], hn: 'AI', match: /\b(ai|llms?|gpt|openai|anthropic|claude|gemini|machine learning|neural)\b/i }
+	{ id: 'ai', label: 'AI', devto: ['ai'], hn: 'AI', match: /\b(ai|llms?|gpt|openai|anthropic|claude|gemini|machine learning|neural)\b/i },
+	{ id: 'kafka', label: 'Kafka', devto: ['kafka'], hn: 'kafka', match: /\b(kafka|confluent|kraft)\b/i }
 ];
 const DAYS = 7;
-const CACHE_KEY = 'tech-news-cache';
+const CACHE_KEY = 'tech-news-cache-v2'; // bump when TOPICS change, so old caches are ignored
 const CACHE_MS = 60 * 60 * 1000; // refetch at most once an hour unless asked
 const PER_TOPIC_HN = 30;
 const MAX_PER_DAY = 25;
@@ -143,6 +152,7 @@ const dayKey = (date) => {
 
 export default {
 	name: 'TechNews',
+	components: { KafkaGuide },
 	data() {
 		return {
 			DAYS,
@@ -193,10 +203,30 @@ export default {
 		this.load(false);
 	},
 	activated() {
+		window.addEventListener('hashchange', this.applyHash);
+		this.applyHash();
 		// the tab stays alive (keep-alive): pick up new news when coming back after a while
 		if (this.fetchedAt && Date.now() - this.fetchedAt > CACHE_MS) this.load(false);
 	},
+	deactivated() {
+		window.removeEventListener('hashchange', this.applyHash);
+	},
 	methods: {
+		// the topic lives in the URL hash (/news#kafka). Unknown hashes are ignored:
+		// Supabase can put auth tokens there.
+		applyHash() {
+			const wanted = window.location.hash.slice(1).toLowerCase();
+			if (TOPICS.some((t) => t.id === wanted)) {
+				this.activeTopic = wanted;
+			} else if (this.activeTopic !== 'all' && !wanted) {
+				// coming back to the tab: the nav link has no hash, so put the topic back in the URL
+				window.history.replaceState(null, '', `${window.location.pathname}#${this.activeTopic}`);
+			}
+		},
+		selectTopic(id) {
+			this.activeTopic = id;
+			window.history.replaceState(null, '', id === 'all' ? window.location.pathname : `${window.location.pathname}#${id}`);
+		},
 		async load(force) {
 			if (!force) {
 				try {
@@ -305,6 +335,12 @@ export default {
 	font-size: 14px;
 }
 .refresh button { border-radius: 999px; }
+
+.news-heading {
+	margin: 36px 0 16px;
+	font-size: 22px;
+	scroll-margin-top: 140px;
+}
 
 .day h3 {
 	margin: 28px 0 12px;
