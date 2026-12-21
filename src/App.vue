@@ -77,7 +77,8 @@
       </div>
     </header>
 
-    <section class="hero">
+    <!-- Home draws its own banner -->
+    <section v-if="currentTab !== 'HomeDashboard'" class="hero">
       <h1>{{ current.title }}</h1>
       <p>{{ current.subtitle }}</p>
     </section>
