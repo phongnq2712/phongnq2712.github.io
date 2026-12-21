@@ -93,6 +93,8 @@
 
 		<GoldForecast :spot="spot ? spot.price : null" :convert="convert" :format="format" :format-axis="formatAxis" />
 
+		<CurrencyConverter :rates="rates" :updated-at="ratesUpdatedAt" :gold-usd="spot ? spot.price : null" />
+
 		<p class="note muted">
 			The big number is the spot price of gold (XAU) from gold-api.com. The charts follow PAXG/USD on Kraken, live: PAXG is a
 			token backed by one troy ounce of gold, so it moves with spot gold, usually within 1%. The trend and projection use
@@ -107,6 +109,7 @@
 
 <script>
 import GoldForecast from './GoldForecast.vue';
+import CurrencyConverter from './CurrencyConverter.vue';
 
 const OZ_GRAMS = 31.1034768;
 const LUONG_GRAMS = 37.5;
@@ -149,7 +152,7 @@ function niceTicks(min, max, count = 5) {
 
 export default {
 	name: 'GoldPrice',
-	components: { GoldForecast },
+	components: { GoldForecast, CurrencyConverter },
 	data() {
 		return {
 			RANGES,
@@ -161,7 +164,8 @@ export default {
 			points: [], // { t: unix seconds, p: USD per oz }
 			spot: null,
 			live: null,
-			vndRate: null,
+			rates: null, // units of each currency per 1 USD
+			ratesUpdatedAt: null,
 			wsLive: false,
 			loading: false,
 			error: '',
@@ -171,6 +175,9 @@ export default {
 		};
 	},
 	computed: {
+		vndRate() {
+			return (this.rates && this.rates.VND) || null;
+		},
 		range() {
 			return RANGES.find((r) => r.id === this.rangeId) || RANGES[0];
 		},
@@ -332,7 +339,8 @@ export default {
 		async loadRate() {
 			try {
 				const data = await getJson('https://open.er-api.com/v6/latest/USD');
-				this.vndRate = data.rates.VND;
+				this.rates = data.rates;
+				this.ratesUpdatedAt = data.time_last_update_unix * 1000;
 			} catch (e) {
 				if (this.unitId === 'vnd') this.unitId = 'oz';
 			}
