@@ -91,6 +91,8 @@
 			</div>
 		</section>
 
+		<VnGoldPrices :world-vnd="worldVnd" />
+
 		<GoldForecast :spot="spot ? spot.price : null" :convert="convert" :format="format" :format-axis="formatAxis" />
 
 		<CurrencyConverter :rates="rates" :updated-at="ratesUpdatedAt" :gold-usd="spot ? spot.price : null" />
@@ -110,6 +112,7 @@
 <script>
 import GoldForecast from './GoldForecast.vue';
 import CurrencyConverter from './CurrencyConverter.vue';
+import VnGoldPrices from './VnGoldPrices.vue';
 
 const OZ_GRAMS = 31.1034768;
 const LUONG_GRAMS = 37.5;
@@ -152,7 +155,7 @@ function niceTicks(min, max, count = 5) {
 
 export default {
 	name: 'GoldPrice',
-	components: { GoldForecast, CurrencyConverter },
+	components: { GoldForecast, CurrencyConverter, VnGoldPrices },
 	data() {
 		return {
 			RANGES,
@@ -175,6 +178,10 @@ export default {
 		};
 	},
 	computed: {
+		// world price in VND per lượng, to compare with Vietnamese shop prices
+		worldVnd() {
+			return this.spot && this.vndRate ? (this.spot.price / OZ_GRAMS) * LUONG_GRAMS * this.vndRate : null;
+		},
 		vndRate() {
 			return (this.rates && this.rates.VND) || null;
 		},

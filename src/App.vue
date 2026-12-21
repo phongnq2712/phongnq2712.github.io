@@ -23,6 +23,7 @@
             :href="tab.path"
             :class="['nav-tab', currentTab === tab.id && 'active']"
             :aria-current="currentTab === tab.id ? 'page' : null"
+            :title="tab.label"
             @click="onNav($event, tab)"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="tab.icon" /></svg>
@@ -98,19 +99,34 @@
 </template>
 
 <script>
-import WeatherWidget from './components/WeatherWidget.vue';
-import GoldPrice from './components/GoldPrice.vue';
-import DailyNews from './components/DailyNews.vue';
-import TechNotes from './components/TechNotes.vue';
-import TechNews from './components/TechNews.vue';
+import { defineAsyncComponent } from 'vue';
 import LoginModal from './components/LoginModal.vue';
 import { auth, signOut } from './auth';
 import { theme, toggleTheme } from './theme';
 
+// Each tab is its own JS file, downloaded the first time the tab is opened
+// (webpack also prefetches them in the background once the page has loaded).
+const TAB_COMPONENTS = {
+  HomeDashboard: defineAsyncComponent(() => import(/* webpackChunkName: "home" */ './components/HomeDashboard.vue')),
+  WeatherWidget: defineAsyncComponent(() => import(/* webpackChunkName: "weather" */ './components/WeatherWidget.vue')),
+  GoldPrice: defineAsyncComponent(() => import(/* webpackChunkName: "gold" */ './components/GoldPrice.vue')),
+  DailyNews: defineAsyncComponent(() => import(/* webpackChunkName: "daily" */ './components/DailyNews.vue')),
+  TechNews: defineAsyncComponent(() => import(/* webpackChunkName: "tech-news" */ './components/TechNews.vue')),
+  TechNotes: defineAsyncComponent(() => import(/* webpackChunkName: "notes" */ './components/TechNotes.vue'))
+};
+
 const TABS = [
   {
-    id: 'WeatherWidget',
+    id: 'HomeDashboard',
     path: '/',
+    label: 'Home',
+    title: "Phong's Hub",
+    subtitle: 'Weather, gold and the day\'s news at a glance.',
+    icon: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z'
+  },
+  {
+    id: 'WeatherWidget',
+    path: '/weather',
     label: 'Weather',
     title: 'Weather around the world',
     subtitle: 'Live conditions in the cities that matter to me.',
@@ -157,7 +173,11 @@ const tabForPath = (pathname) => {
 };
 
 export default {
-  components: { WeatherWidget, GoldPrice, DailyNews, TechNotes, TechNews, LoginModal },
+  components: { ...TAB_COMPONENTS, LoginModal },
+  provide() {
+    // lets a tab link to another tab (the Home dashboard)
+    return { navigate: this.goTo };
+  },
   data() {
     return {
       tabs: TABS,
@@ -198,6 +218,10 @@ export default {
       // let the browser handle Ctrl/Cmd/Shift-click ("open in new tab")
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
       event.preventDefault();
+      this.goTo(tab.path);
+    },
+    goTo(path) {
+      const tab = tabForPath(path);
       if (tab.id === this.currentTab) return;
       window.history.pushState(null, '', tab.path);
       this.currentTab = tab.id;
@@ -301,6 +325,7 @@ export default {
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
+  white-space: nowrap;
   color: var(--muted);
   background: transparent;
   border: 1px solid transparent;
@@ -366,6 +391,12 @@ export default {
 .page-leave-to { opacity: 0; transform: translateY(-8px); }
 
 /* Mobile: icons only in the nav */
+/* six tabs do not fit with labels: show icons, and the label of the open tab only */
+@media (max-width: 1240px) {
+  a.nav-tab span { display: none; }
+  a.nav-tab.active span { display: inline; }
+}
+
 @media (max-width: 600px) {
   .brand span { display: none; }
   .nav-inner { justify-content: center; }

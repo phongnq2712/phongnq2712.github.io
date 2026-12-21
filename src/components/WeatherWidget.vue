@@ -122,17 +122,7 @@ import { supabase } from '../supabase';
 import { auth } from '../auth';
 import { formatTemp, conditionOf } from '../units';
 import ForecastModal from './ForecastModal.vue';
-
-// Shown to visitors who are not logged in
-const DEFAULT_CITIES = [
-  { name: 'Nha Trang', country: 'VN' },
-  { name: 'Ho Chi Minh', country: 'VN' },
-  { name: 'Toronto', country: 'CA' },
-  { name: 'New York', country: 'US' },
-  { name: 'San Diego', country: 'US' },
-  { name: 'Auckland', country: 'NZ' },
-  { name: 'Sydney', country: 'AU' }
-];
+import { DEFAULT_CITIES, OWM_KEY } from '../weather';
 
 const emptyForm = () => ({ id: null, name: '', country: '' });
 
@@ -202,7 +192,7 @@ export default {
       activeIdx: -1,
       suggestSeq: 0,
       suggestTimer: null,
-      weatherAPIKey: '7a6fcb24abbfed747d57e54dbb9d1906'
+      weatherAPIKey: OWM_KEY
     };
   },
   computed: {

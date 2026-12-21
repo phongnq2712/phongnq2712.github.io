@@ -16,6 +16,7 @@ concurrency:
 
 permissions:
   contents: write
+  actions: write # for the keep-alive step at the end
 
 jobs:
   build-and-deploy:
@@ -56,3 +57,16 @@ jobs:
           publish_dir: ./dist
           user_name: phongnq2712
           user_email: phongnq2712@gmail.com
+
+      # GitHub switches off scheduled workflows after 60 days without commits, which
+      # would quietly stop the hourly Daily news refresh. Re-enabling the workflow
+      # through the API restarts that 60-day count. Once a day is plenty.
+      - name: Keep the hourly schedule enabled
+        if: always() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(date -u +%H)" = "00" ]; then
+            gh api --method PUT "repos/${{ github.repository }}/actions/workflows/deploy.yml/enable"
+            echo "Schedule kept enabled"
+          fi
