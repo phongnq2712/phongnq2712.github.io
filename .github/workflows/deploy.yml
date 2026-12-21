@@ -4,6 +4,15 @@ on:
   push:
     branches:
       - main # or your default branch
+  # rebuild every hour so Daily news stays fresh
+  schedule:
+    - cron: '7 * * * *'
+  workflow_dispatch:
+
+# a scheduled run and a push must not deploy at the same time
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -24,6 +33,11 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      # Most news sites block browsers on other domains (no CORS), so the feeds are
+      # fetched here and shipped as dist/news.json
+      - name: Fetch Daily news feeds
+        run: npm run news
+
       - name: Build the project
         run: npm run build
         env:
@@ -31,7 +45,7 @@ jobs:
           VUE_APP_SUPABASE_KEY: ${{ secrets.VUE_APP_SUPABASE_KEY }}
 
       # GitHub Pages has no URL rewriting. Serving the app as 404.html makes
-      # direct visits to /notes, /currency, ... load the app instead of an error page.
+      # direct visits to /notes, /daily, ... load the app instead of an error page.
       - name: SPA fallback for deep links
         run: cp dist/index.html dist/404.html
 

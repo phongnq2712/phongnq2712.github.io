@@ -91,9 +91,12 @@
 			</div>
 		</section>
 
+		<GoldForecast :spot="spot ? spot.price : null" :convert="convert" :format="format" :format-axis="formatAxis" />
+
 		<p class="note muted">
-			The big number is the spot price of gold (XAU) from gold-api.com. The chart follows PAXG/USD on Kraken, live: PAXG is a
-			token backed by one troy ounce of gold, so it moves with spot gold, usually within 1%.
+			The big number is the spot price of gold (XAU) from gold-api.com. The charts follow PAXG/USD on Kraken, live: PAXG is a
+			token backed by one troy ounce of gold, so it moves with spot gold, usually within 1%. The trend and projection use
+			daily PAXG closes, scaled to today's spot price.
 			<template v-if="unitId === 'vnd'">
 				VND per lượng (37.5 g) is the world price converted at {{ vndRate ? Math.round(vndRate).toLocaleString('vi-VN') : '?' }} ₫ per USD;
 				shop prices in Vietnam (e.g. SJC) are usually higher.
@@ -103,6 +106,8 @@
 </template>
 
 <script>
+import GoldForecast from './GoldForecast.vue';
+
 const OZ_GRAMS = 31.1034768;
 const LUONG_GRAMS = 37.5;
 const HEIGHT = 320;
@@ -144,6 +149,7 @@ function niceTicks(min, max, count = 5) {
 
 export default {
 	name: 'GoldPrice',
+	components: { GoldForecast },
 	data() {
 		return {
 			RANGES,
@@ -233,7 +239,10 @@ export default {
 		this.loadRate();
 	},
 	mounted() {
-		this.resizer = new ResizeObserver(([entry]) => (this.width = Math.floor(entry.contentRect.width)));
+		this.resizer = new ResizeObserver(([entry]) => {
+					// next frame: changing the chart size inside the callback would re-trigger it in the same frame
+					requestAnimationFrame(() => (this.width = Math.floor(entry.contentRect.width)));
+				});
 		this.resizer.observe(this.$refs.box);
 	},
 	// keep-alive: only stream prices while the tab is visible

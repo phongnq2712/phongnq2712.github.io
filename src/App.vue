@@ -100,7 +100,7 @@
 <script>
 import WeatherWidget from './components/WeatherWidget.vue';
 import GoldPrice from './components/GoldPrice.vue';
-import CurrencyConverter from './components/CurrencyConverter.vue';
+import DailyNews from './components/DailyNews.vue';
 import TechNotes from './components/TechNotes.vue';
 import TechNews from './components/TechNews.vue';
 import LoginModal from './components/LoginModal.vue';
@@ -125,12 +125,12 @@ const TABS = [
     icon: 'M2 20h9l-1.5-5h-6z M13 20h9l-1.5-5h-6z M7.5 13h9L15 8H9z'
   },
   {
-    id: 'CurrencyConverter',
-    path: '/currency',
-    label: 'Currency',
-    title: 'Currency converter',
-    subtitle: 'Convert CAD, USD, AUD and NZD to Vietnamese dong.',
-    icon: 'M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6'
+    id: 'DailyNews',
+    path: '/daily',
+    label: 'Daily news',
+    title: 'Daily news',
+    subtitle: 'The latest from Vietnam first, then the rest of the world.',
+    icon: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M2 12h20 M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z'
   },
   {
     id: 'TechNews',
@@ -157,7 +157,7 @@ const tabForPath = (pathname) => {
 };
 
 export default {
-  components: { WeatherWidget, GoldPrice, CurrencyConverter, TechNotes, TechNews, LoginModal },
+  components: { WeatherWidget, GoldPrice, DailyNews, TechNotes, TechNews, LoginModal },
   data() {
     return {
       tabs: TABS,
