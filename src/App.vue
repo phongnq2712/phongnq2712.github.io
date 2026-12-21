@@ -99,6 +99,7 @@
 
 <script>
 import WeatherWidget from './components/WeatherWidget.vue';
+import GoldPrice from './components/GoldPrice.vue';
 import CurrencyConverter from './components/CurrencyConverter.vue';
 import TechNotes from './components/TechNotes.vue';
 import TechNews from './components/TechNews.vue';
@@ -114,6 +115,14 @@ const TABS = [
     title: 'Weather around the world',
     subtitle: 'Live conditions in the cities that matter to me.',
     icon: 'M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z'
+  },
+  {
+    id: 'GoldPrice',
+    path: '/gold',
+    label: 'Gold price',
+    title: 'Gold price',
+    subtitle: 'The world gold price, live, in USD or Vietnamese dong.',
+    icon: 'M2 20h9l-1.5-5h-6z M13 20h9l-1.5-5h-6z M7.5 13h9L15 8H9z'
   },
   {
     id: 'CurrencyConverter',
@@ -148,7 +157,7 @@ const tabForPath = (pathname) => {
 };
 
 export default {
-  components: { WeatherWidget, CurrencyConverter, TechNotes, TechNews, LoginModal },
+  components: { WeatherWidget, GoldPrice, CurrencyConverter, TechNotes, TechNews, LoginModal },
   data() {
     return {
       tabs: TABS,
