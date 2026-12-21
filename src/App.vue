@@ -101,6 +101,7 @@
 import WeatherWidget from './components/WeatherWidget.vue';
 import CurrencyConverter from './components/CurrencyConverter.vue';
 import TechNotes from './components/TechNotes.vue';
+import TechNews from './components/TechNews.vue';
 import LoginModal from './components/LoginModal.vue';
 import { auth, signOut } from './auth';
 import { theme, toggleTheme } from './theme';
@@ -129,6 +130,14 @@ const TABS = [
     title: 'Tech notes',
     subtitle: 'Things I learned: Java, Magento, LeetCode and more.',
     icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8 M10 9H8'
+  },
+  {
+    id: 'TechNews',
+    path: '/news',
+    label: 'Tech news',
+    title: 'Tech news',
+    subtitle: 'Daily Java, Magento and AI news from dev.to and Hacker News.',
+    icon: 'M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2 M18 14h-8 M15 18h-5 M10 6h8v4h-8z'
   }
 ];
 
@@ -139,7 +148,7 @@ const tabForPath = (pathname) => {
 };
 
 export default {
-  components: { WeatherWidget, CurrencyConverter, TechNotes, LoginModal },
+  components: { WeatherWidget, CurrencyConverter, TechNotes, TechNews, LoginModal },
   data() {
     return {
       tabs: TABS,
