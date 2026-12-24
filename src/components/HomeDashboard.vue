@@ -184,6 +184,7 @@ import { supabase } from '../supabase';
 import { auth } from '../auth';
 import { formatTemp } from '../units';
 import { DEFAULT_CITIES, fetchCurrent } from '../weather';
+import { sortCities } from '../cityOrder';
 import { fetchVnGold, headlineRow } from '../goldVn';
 import { TOPICS, readCache, fetchTechNews } from '../techFeeds';
 
@@ -301,6 +302,11 @@ export default {
 		// the unit may have been changed on the Weather tab
 		this.now = new Date();
 		this.unit = localStorage.getItem('unit') === 'F' ? 'F' : 'C';
+		// so may the order of the cities, which can bring a new one into the first six
+		this.cities = sortCities(this.cities);
+		this.cities.slice(0, 6).forEach((c) => {
+			if (!this.weather[this.key(c)]) this.loadWeather(c);
+		});
 		if (Date.now() - this.loadedAt > STALE_MS) this.loadAll();
 	},
 	methods: {
@@ -350,7 +356,7 @@ export default {
 				const { data, error } = await supabase.from('user_cities').select('*').order('id');
 				if (!error && data.length) cities = data;
 			}
-			this.cities = cities.map((c, i) => ({ ...c, id: c.id || `default-${i}` }));
+			this.cities = sortCities(cities.map((c, i) => ({ ...c, id: c.id || `default-${i}` })));
 			this.weather = {};
 			this.cities.slice(0, 6).forEach(this.loadWeather);
 		},

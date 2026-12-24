@@ -61,23 +61,40 @@
       <button class="primary" :disabled="saving" @click="addDefaults">Restore the default cities</button>
     </div>
 
-    <transition-group name="card" tag="div" class="grid" appear>
+    <p v-if="cities.length > 1" class="hint">
+      Drag a card to move it<span class="touch-only"> (hold the ⠿ handle)</span>.
+    </p>
+    <p class="sr-only" aria-live="polite">{{ moveStatus }}</p>
+
+    <transition-group ref="grid" name="card" tag="div" class="grid" appear>
       <article
         v-for="(city, i) in cities"
         :key="city.id"
-        :class="['weather-item', conditionClass(city), { clickable: ready(city) }]"
+        :class="['weather-item', conditionClass(city), { clickable: ready(city), placeholder: dragId === city.id }]"
         :style="{ '--i': i }"
         :tabindex="ready(city) ? 0 : -1"
         :role="ready(city) ? 'button' : null"
         :aria-label="ready(city) ? `Open 5-day forecast for ${city.name}` : null"
         @click="openForecast(city)"
         @keydown.enter.self="openForecast(city)"
+        @pointerdown="onPointerDown($event, city)"
+        @dragstart.prevent
       >
-        <div v-if="auth.session" class="card-actions">
-          <button class="icon-btn" title="Edit" aria-label="Edit city" @click.stop="openForm(city)">
+        <div class="card-actions">
+          <button
+            v-if="cities.length > 1"
+            class="icon-btn grip"
+            title="Drag to move (or use the arrow keys)"
+            :aria-label="`Move ${city.name}. Use the arrow keys`"
+            @click.stop
+            @keydown="onGripKeydown($event, city)"
+          >
+            <svg viewBox="0 0 24 24"><path d="M9 5h.01 M15 5h.01 M9 12h.01 M15 12h.01 M9 19h.01 M15 19h.01" /></svg>
+          </button>
+          <button v-if="auth.session" class="icon-btn" title="Edit" aria-label="Edit city" @click.stop="openForm(city)">
             <svg viewBox="0 0 24 24"><path d="M12 20h9 M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" /></svg>
           </button>
-          <button class="icon-btn" title="Delete" aria-label="Delete city" @click.stop="removeCity(city)">
+          <button v-if="auth.session" class="icon-btn" title="Delete" aria-label="Delete city" @click.stop="removeCity(city)">
             <svg viewBox="0 0 24 24"><path d="M3 6h18 M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6 M10 11v6 M14 11v6 M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" /></svg>
           </button>
         </div>
@@ -123,6 +140,10 @@ import { auth } from '../auth';
 import { formatTemp, conditionOf } from '../units';
 import ForecastModal from './ForecastModal.vue';
 import { DEFAULT_CITIES, OWM_KEY } from '../weather';
+import { sortCities, saveCityOrder } from '../cityOrder';
+
+const DRAG_START_PX = 6; // a smaller movement is still a click
+const EDGE_PX = 80; // dragging this close to the top or bottom scrolls the page
 
 const emptyForm = () => ({ id: null, name: '', country: '' });
 
@@ -182,6 +203,8 @@ export default {
       cities: [],
       weather: {}, // cache by "name,country"
       selected: null,
+      dragId: null, // the city being dragged
+      moveStatus: '', // read out by screen readers
       loading: true,
       saving: false,
       message: '',
@@ -207,13 +230,145 @@ export default {
       immediate: true,
       handler(key) {
         if (!key) return;
+        this.endDrag(false);
         this.closeForm();
         this.selected = null;
         this.loadCities();
       }
     }
   },
+  deactivated() {
+    this.endDrag(false);
+  },
+  beforeUnmount() {
+    this.endDrag(false);
+  },
   methods: {
+    // ---------- Drag and drop ----------
+    // Pointer events, because HTML5 drag and drop does not work on touch screens. A mouse
+    // can drag the whole card; a finger drags the handle, so swiping a card still scrolls.
+    // A copy of the card follows the pointer while the real one marks the free place.
+    onPointerDown(e, city) {
+      const onGrip = !!e.target.closest('.grip');
+      if (this.drag || e.button !== 0 || !e.isPrimary || this.cities.length < 2) return;
+      if (!onGrip && (e.pointerType !== 'mouse' || e.target.closest('button'))) return;
+
+      const card = e.currentTarget;
+      const listeners = new AbortController();
+      const options = { signal: listeners.signal };
+      // not reactive on purpose: it changes on every pointer move
+      this.drag = {
+        city,
+        card,
+        listeners,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        x: e.clientX,
+        y: e.clientY,
+        before: this.cities.slice(),
+        ghost: null,
+        frame: 0
+      };
+      window.addEventListener('pointermove', this.onPointerMove, options);
+      window.addEventListener('pointerup', (ev) => ev.pointerId === this.drag.pointerId && this.endDrag(true), options);
+      window.addEventListener('pointercancel', (ev) => ev.pointerId === this.drag.pointerId && this.endDrag(false), options);
+      window.addEventListener('keydown', (ev) => ev.key === 'Escape' && this.endDrag(false), options);
+    },
+    onPointerMove(e) {
+      const d = this.drag;
+      if (e.pointerId !== d.pointerId) return;
+      d.x = e.clientX;
+      d.y = e.clientY;
+      if (!d.ghost) {
+        if (Math.hypot(d.x - d.startX, d.y - d.startY) < DRAG_START_PX) return;
+        this.liftCard();
+      }
+      this.followPointer();
+    },
+    liftCard() {
+      const d = this.drag;
+      const box = d.card.getBoundingClientRect();
+      const ghost = d.card.cloneNode(true);
+      ghost.classList.add('ghost');
+      ghost.setAttribute('aria-hidden', 'true');
+      Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` });
+      document.body.appendChild(ghost);
+      document.body.style.cursor = 'grabbing';
+      d.ghost = ghost;
+      this.dragId = d.city.id;
+      const scroll = () => {
+        // the part of the page on screen: on a phone it can be smaller than the window, and shifted
+        const { offsetTop: top, height } = window.visualViewport;
+        const speed = d.y < top + EDGE_PX ? -10 : d.y > top + height - EDGE_PX ? 10 : 0;
+        if (speed) {
+          window.scrollBy({ top: speed, behavior: 'instant' });
+          this.followPointer();
+        }
+        d.frame = requestAnimationFrame(scroll);
+      };
+      d.frame = requestAnimationFrame(scroll);
+    },
+    followPointer() {
+      const d = this.drag;
+      d.ghost.style.transform = `translate(${d.x - d.startX}px, ${d.y - d.startY}px) rotate(1.5deg)`;
+      // offset* ignores the cards' move animation, so the target does not flicker
+      const grid = this.$refs.grid.$el;
+      const box = grid.getBoundingClientRect();
+      const x = d.x - box.left;
+      const y = d.y - box.top;
+      const to = [...grid.children].findIndex(
+        (el) => x >= el.offsetLeft && x < el.offsetLeft + el.offsetWidth && y >= el.offsetTop && y < el.offsetTop + el.offsetHeight
+      );
+      if (to !== -1) this.moveCity(d.city, to);
+    },
+    endDrag(keep) {
+      const d = this.drag;
+      if (!d) return;
+      this.drag = null;
+      d.listeners.abort();
+      if (!d.ghost) return; // it was a click
+      cancelAnimationFrame(d.frame);
+      d.ghost.remove();
+      document.body.style.cursor = '';
+      this.dragId = null;
+      // the browser may send a click after the drop: don't open the forecast
+      const stopClick = (e) => e.stopPropagation();
+      window.addEventListener('click', stopClick, true);
+      setTimeout(() => window.removeEventListener('click', stopClick, true), 0);
+
+      if (!keep) this.cities = d.before;
+      else if (d.before.some((c, i) => c.id !== this.cities[i].id)) this.saveOrder(d.city);
+    },
+    moveCity(city, to) {
+      const from = this.cities.findIndex((c) => c.id === city.id);
+      if (from === -1 || from === to || to < 0 || to >= this.cities.length) return false;
+      const cities = this.cities.slice();
+      cities.splice(to, 0, cities.splice(from, 1)[0]);
+      this.cities = cities;
+      return true;
+    },
+    async onGripKeydown(e, city) {
+      const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+      if (!step || this.drag) return;
+      e.preventDefault();
+      const grip = e.currentTarget;
+      if (!this.moveCity(city, this.cities.findIndex((c) => c.id === city.id) + step)) return;
+      this.saveOrder(city);
+      await this.$nextTick();
+      grip.focus(); // moving the card in the page can drop the focus
+    },
+    async saveOrder(city) {
+      const place = this.cities.findIndex((c) => c.id === city.id) + 1;
+      this.moveStatus = `${city.name} moved to position ${place} of ${this.cities.length}`;
+      this.message = '';
+      try {
+        await saveCityOrder(this.cities);
+      } catch (error) {
+        this.message = `Could not save the new order: ${error.message}`;
+      }
+    },
+
     setUnit(unit) {
       this.unit = unit;
       try {
@@ -249,7 +404,7 @@ export default {
     async loadCities() {
       this.message = '';
       if (!auth.session) {
-        this.cities = DEFAULT_CITIES.map((c, i) => ({ ...c, id: `default-${i}` }));
+        this.cities = sortCities(DEFAULT_CITIES.map((c, i) => ({ ...c, id: `default-${i}` })));
       } else {
         let { data, error } = await supabase.from('user_cities').select('*').order('id');
         if (error) {
@@ -265,7 +420,7 @@ export default {
           }
           await supabase.auth.updateUser({ data: { cities_seeded: true } });
         }
-        this.cities = data;
+        this.cities = sortCities(data);
       }
       this.loading = false;
       this.cities.forEach((city) => this.loadWeather(city));
@@ -605,6 +760,26 @@ export default {
 .card-leave-active { transition: opacity 0.2s; }
 .card-enter-from { opacity: 0; transform: translateY(14px); }
 .card-leave-to { opacity: 0; }
+.card-move { transition: transform 0.25s ease; }
+
+/* Drag and drop */
+.hint { margin: 0 0 12px; color: var(--muted); font-size: 13px; text-align: right; }
+.touch-only { display: none; }
+@media (hover: none) { .touch-only { display: inline; } }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.weather-item { user-select: none; -webkit-user-select: none; }
+.grip { cursor: grab; touch-action: none; }
+.grip svg { stroke-width: 3; }
+.weather-item.placeholder { opacity: 0.35; border-style: dashed; border-color: var(--accent); }
+.weather-item.ghost {
+  position: fixed;
+  z-index: 100;
+  margin: 0;
+  pointer-events: none;
+  background-color: var(--popover);
+  border-color: var(--accent);
+  transition: none;
+}
 
 .card-actions {
   position: absolute;
@@ -631,7 +806,7 @@ export default {
   stroke-linejoin: round;
 }
 
-.city-info { display: flex; align-items: center; gap: 10px; padding-right: 70px; }
+.city-info { display: flex; align-items: center; gap: 10px; padding-right: 100px; }
 .city-flag { font-size: 28px; }
 .city-name { font-weight: 600; font-size: 18px; }
 
