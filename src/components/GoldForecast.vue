@@ -395,7 +395,7 @@ export default {
 .proj-title { margin: 2px 0 14px; font-size: 20px; }
 .proj-cards {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
 	gap: 12px;
 	margin-bottom: 18px;
 }

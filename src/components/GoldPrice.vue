@@ -417,6 +417,7 @@ export default {
 <style scoped>
 .gold {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr); /* a wide section must not stretch the page on phones */
 	gap: 16px;
 	text-align: left;
 }

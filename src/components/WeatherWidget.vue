@@ -1,6 +1,7 @@
 <template>
   <div class="weather">
     <div class="toolbar">
+      <span v-if="updatedText" class="updated">{{ updatedText }}</span>
       <div class="unit-switch" role="group" aria-label="Temperature unit">
         <button :class="{ active: unit === 'C' }" :aria-pressed="unit === 'C'" @click="setUnit('C')">°C</button>
         <button :class="{ active: unit === 'F' }" :aria-pressed="unit === 'F'" @click="setUnit('F')">°F</button>
@@ -142,6 +143,9 @@ import ForecastModal from './ForecastModal.vue';
 import { DEFAULT_CITIES, OWM_KEY } from '../weather';
 import { sortCities, saveCityOrder } from '../cityOrder';
 
+const REFRESH_MS = 10 * 60 * 1000; // OpenWeatherMap updates about this often
+const TICK_MS = 60 * 1000; // how often to look for old or failed weather
+
 const DRAG_START_PX = 6; // a smaller movement is still a click
 const EDGE_PX = 80; // dragging this close to the top or bottom scrolls the page
 
@@ -202,6 +206,7 @@ export default {
       unit: savedUnit(),
       cities: [],
       weather: {}, // cache by "name,country"
+      now: Date.now(), // moves every minute, for "Updated 5 min ago"
       selected: null,
       dragId: null, // the city being dragged
       moveStatus: '', // read out by screen readers
@@ -219,6 +224,14 @@ export default {
     };
   },
   computed: {
+    // Age of the oldest weather on the page
+    updatedText() {
+      const times = this.cities.filter(this.ready).map((city) => this.weatherOf(city).at);
+      if (!times.length) return '';
+      const minutes = Math.floor((this.now - Math.min(...times)) / 60000);
+      if (minutes < 1) return 'Updated just now';
+      return minutes < 60 ? `Updated ${minutes} min ago` : `Updated ${Math.floor(minutes / 60)} h ago`;
+    },
     // Changes when the login state is known or the user changes
     authKey() {
       if (!auth.ready) return null;
@@ -237,11 +250,19 @@ export default {
       }
     }
   },
+  // Kept alive between tabs, so refresh only while this one is showing
+  activated() {
+    this.refreshWeather();
+    this.refreshTimer = setInterval(this.refreshWeather, TICK_MS);
+    document.addEventListener('visibilitychange', this.refreshWeather);
+  },
   deactivated() {
     this.endDrag(false);
+    this.stopRefresh();
   },
   beforeUnmount() {
     this.endDrag(false);
+    this.stopRefresh();
   },
   methods: {
     // ---------- Drag and drop ----------
@@ -430,10 +451,12 @@ export default {
       const q = country ? `${name},${country}` : name;
       const url = `https://api.openweathermap.org/data/2.5/forecast?q=${encodeURIComponent(q)}&units=metric&appid=${this.weatherAPIKey}`;
       const response = await fetch(url);
-      if (!response.ok) throw new Error('City not found');
+      if (response.status === 404) throw new Error('City not found');
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
       const now = data.list[0];
       return {
+        at: Date.now(),
         temp: now.main.temp,
         description: now.weather[0].description,
         icon: now.weather[0].icon,
@@ -443,12 +466,30 @@ export default {
 
     async loadWeather(city) {
       const key = this.cityKey(city);
-      if (this.weather[key]) return;
+      const known = this.weather[key];
+      if (known && (known.failed ? known.notFound : Date.now() - known.at < REFRESH_MS)) return;
+      this.requested = this.requested || new Set();
+      if (this.requested.has(key)) return;
+      this.requested.add(key);
       try {
         this.weather[key] = await this.requestWeather(city.name, city.country);
+        this.now = Date.now();
       } catch (error) {
-        this.weather[key] = { failed: true };
+        // keep showing the last weather we have; it is tried again on the next tick
+        if (!this.ready(city)) this.weather[key] = { failed: true, notFound: error.message === 'City not found' };
+      } finally {
+        this.requested.delete(key);
       }
+    },
+    // Loads weather that is old or failed. Skipped while the browser tab is in the background.
+    refreshWeather() {
+      if (document.hidden) return;
+      this.now = Date.now();
+      this.cities.forEach((city) => this.loadWeather(city));
+    },
+    stopRefresh() {
+      clearInterval(this.refreshTimer);
+      document.removeEventListener('visibilitychange', this.refreshWeather);
     },
 
     onNameInput() {
@@ -581,6 +622,7 @@ export default {
   gap: 12px;
   margin-bottom: 16px;
 }
+.updated { color: var(--muted); font-size: 13px; }
 
 .unit-switch {
   display: inline-flex;

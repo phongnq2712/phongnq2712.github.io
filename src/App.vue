@@ -49,6 +49,8 @@
             <button
               v-if="!auth.session"
               class="nav-tab"
+              title="Login"
+              aria-label="Login"
               @click="showLogin = true"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4 M10 17l5-5-5-5 M15 12H3" /></svg>
@@ -58,6 +60,8 @@
             <template v-else>
               <button
                 :class="['nav-tab', menuOpen && 'active']"
+                title="Account"
+                aria-label="Account"
                 aria-haspopup="menu"
                 :aria-expanded="menuOpen"
                 @click="menuOpen = !menuOpen"
@@ -425,13 +429,19 @@ export default {
   a.nav-tab.active span { display: inline; }
 }
 
+/* Phones and small tablets: eight equal icons fill the row. A label or the logo would make the page wider than the screen */
+@media (max-width: 840px) {
+  .brand, .divider { display: none; }
+  .nav-inner { padding: 8px 10px; }
+  .tabs-nav { flex: 1; gap: 2px; min-width: 0; }
+  .tabs-nav > .nav-tab, .account { flex: 1 1 0; min-width: 0; }
+  .nav-tab, .account .nav-tab { justify-content: center; padding: 11px 0; }
+  .account > .nav-tab { position: relative; width: 100%; }
+  .nav-tab span, a.nav-tab.active span { display: none; }
+  .dot { position: absolute; top: 6px; right: 20%; }
+}
+
 @media (max-width: 600px) {
-  .brand span { display: none; }
-  .nav-inner { justify-content: center; }
-  .nav-tab span { display: none; }
-  .nav-tab { padding: 10px 14px; }
-  .nav-tab.active span { display: inline; }
-  .divider { display: none; }
   .hero { padding-top: 32px; }
 }
 </style>
