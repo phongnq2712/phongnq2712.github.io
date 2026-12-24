@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://phongnq2712.github.io/sitemap.xml
