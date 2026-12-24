@@ -1,5 +1,6 @@
 <template>
 	<div class="notes-all">
+		<template v-if="noteId === null">
 		<div class="search">
 			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M21 21l-4.35-4.35" /></svg>
 			<input v-model.trim="query" type="search" placeholder="Search notes, code, or #tags..." aria-label="Search notes" />
@@ -21,19 +22,33 @@
 			<button v-if="activeTag" class="chip active" @click="activeTag = ''">#{{ activeTag }} ✕</button>
 			<button v-if="query" class="chip active" @click="query = ''">"{{ query }}" ✕</button>
 		</div>
+		</template>
+
+		<!-- a single note: /note/<id>-<slug> -->
+		<a v-else class="back" :href="backHref" @click="go($event, backHref)">← All {{ currentNote ? currentNote.category : '' }} notes</a>
 
 		<p v-if="loading" class="muted">Loading...</p>
 		<p v-if="error" class="error">{{ error }}</p>
-		<p v-if="!loading && !error && !visibleNotes.length" class="muted">
-			{{ filtering ? 'No notes match your search.' : 'No notes yet.' }}
+		<p v-if="!loading && !error && !listedNotes.length" class="muted">
+			{{ noteId !== null ? 'This note does not exist, or it is hidden.' : filtering ? 'No notes match your search.' : 'No notes yet.' }}
 		</p>
 
-		<ul class="note-list">
-			<li v-for="note in visibleNotes" :key="note.id" :class="{ 'is-disabled': isDisabled(note) }">
+		<ul :class="['note-list', { single: noteId !== null }]">
+			<li v-for="note in listedNotes" :key="note.id" :class="{ 'is-disabled': isDisabled(note) }">
 				<div class="note-head">
-					<h4 class="collapsible-header" @click="toggle(note.id)">
-						<span>{{ openIds[note.id] ? '➖' : '➕' }}</span>
-						{{ note.title }}
+					<h1 v-if="noteId !== null" class="note-title">{{ note.title }}</h1>
+					<h4 v-else class="collapsible-header">
+						<button
+							type="button"
+							class="toggle"
+							:aria-expanded="!!openIds[note.id]"
+							:aria-label="openIds[note.id] ? 'Collapse note' : 'Expand note'"
+							@click="toggle(note.id)"
+						>
+							{{ openIds[note.id] ? '➖' : '➕' }}
+						</button>
+						<!-- a real link, so search engines find every note page -->
+						<a :href="notePath(note)" class="note-link" @click="go($event, notePath(note), note)">{{ note.title }}</a>
 					</h4>
 
 					<!-- Admin controls for this note -->
@@ -60,11 +75,13 @@
 				</div>
 				<div class="meta">
 					<span v-if="isDisabled(note)" class="chip hidden-chip">Hidden from visitors</span>
-					<span v-if="filtering" class="chip category">{{ note.category }}</span>
-					<button v-for="tag in tagsOf(note)" :key="tag" class="chip" @click="activeTag = tag">#{{ tag }}</button>
-					<span class="read-time">{{ readTime(note) }} min read</span>
+					<span v-if="filtering || noteId !== null" class="chip category">{{ note.category }}</span>
+					<button v-for="tag in tagsOf(note)" :key="tag" class="chip" @click="filterTag(tag)">#{{ tag }}</button>
+					<span class="read-time">
+						<template v-if="noteId !== null && note.created_at">{{ formatDate(note.created_at) }} · </template>{{ readTime(note) }} min read
+					</span>
 				</div>
-				<div v-if="openIds[note.id]">
+				<div v-if="noteId !== null || openIds[note.id]">
 					<div class="note-body" @click="onBodyClick" v-html="render(note.content)"></div>
 				</div>
 			</li>
@@ -110,6 +127,9 @@ import python from 'highlight.js/lib/languages/python';
 import yaml from 'highlight.js/lib/languages/yaml';
 import { supabase } from '../supabase';
 import { auth } from '../auth';
+import { route } from '../route';
+import { setPageMeta } from '../pageMeta';
+import { notePath, noteIdFromPath, noteExcerpt } from '../notePath.mjs';
 
 hljs.registerLanguage('java', java);
 hljs.registerLanguage('php', php);
@@ -152,6 +172,7 @@ const parseTags = (text) =>
 
 export default {
 	name: 'TechNotes',
+	inject: ['navigate'],
 	data() {
 		return {
 			notes: [],
@@ -163,6 +184,7 @@ export default {
 			saving: false,
 			error: '',
 			auth,
+			route,
 			form: emptyForm('Java')
 		};
 	},
@@ -177,6 +199,20 @@ export default {
 		// Only send `enabled` once the database has the column
 		hasEnabled() {
 			return !this.notes.length || 'enabled' in this.notes[0];
+		},
+		// set on a single note's page (/note/<id>-<slug>), null on /notes
+		noteId() {
+			return noteIdFromPath(this.route.path);
+		},
+		currentNote() {
+			return this.noteId === null ? null : this.shownNotes.find((n) => n.id === this.noteId) || null;
+		},
+		listedNotes() {
+			if (this.noteId === null) return this.visibleNotes;
+			return this.currentNote ? [this.currentNote] : [];
+		},
+		backHref() {
+			return `/notes#${slug(this.currentNote ? this.currentNote.category : this.activeTab)}`;
 		},
 		filtering() {
 			return !!(this.query || this.activeTag);
@@ -200,6 +236,13 @@ export default {
 		}
 	},
 	watch: {
+		'route.path'() {
+			this.applyHash(); // back on /notes#<category>
+			this.syncNotePage();
+		},
+		currentNote() {
+			this.syncNotePage();
+		},
 		activeTab(tab) {
 			if (!this.form.id) this.form.category = tab;
 		},
@@ -232,6 +275,46 @@ export default {
 				window.history.replaceState(null, '', `${window.location.pathname}#${slug(this.activeTab)}`);
 			}
 		},
+		notePath,
+		// in-app link: let Ctrl/Cmd/Shift-click open a new tab, as with any link
+		go(event, path, note) {
+			if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+			event.preventDefault();
+			if (note) this.setNoteMeta(note); // before navigating, so Analytics records the note's title
+			this.navigate(path);
+		},
+		setNoteMeta(note) {
+			setPageMeta({
+				title: `${note.title} · Phong's Hub`,
+				description: noteExcerpt(note.content) || `${note.category} notes`,
+				path: notePath(note),
+				type: 'article'
+			});
+		},
+		// On a note page: title and description of the note, and the right slug in the
+		// address bar (the title may have changed since the link was made)
+		syncNotePage() {
+			if (this.noteId === null || this.loading) return;
+			const note = this.currentNote;
+			if (!note) {
+				document.title = "Note not found · Phong's Hub";
+				return;
+			}
+			this.activeTab = note.category;
+			this.setNoteMeta(note);
+			const path = notePath(note);
+			if (window.location.pathname !== path) {
+				window.history.replaceState(null, '', path);
+				this.route.path = path;
+			}
+		},
+		filterTag(tag) {
+			this.activeTag = tag;
+			if (this.noteId !== null) this.navigate('/notes');
+		},
+		formatDate(date) {
+			return new Date(date).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+		},
 		// tab -> URL
 		selectTab(tab) {
 			this.activeTab = tab;
@@ -244,6 +327,7 @@ export default {
 			if (!error) {
 				this.notes = data;
 				this.applyHash(); // categories from the database are known now
+				this.syncNotePage();
 			}
 		},
 		isDisabled(note) {
@@ -321,8 +405,14 @@ export default {
 			this.openIds[data[0].id] = true;
 			this.query = '';
 			this.activeTag = '';
-			this.selectTab(data[0].category);
 			this.resetForm();
+			if (this.noteId !== null) {
+				// on a note page: stay on (or go to) the saved note
+				await this.loadNotes();
+				this.navigate(notePath(data[0]));
+				return;
+			}
+			this.selectTab(data[0].category);
 			await this.loadNotes();
 		},
 		async remove(note) {
@@ -333,6 +423,7 @@ export default {
 				return;
 			}
 			if (this.form.id === note.id) this.resetForm();
+			if (this.noteId === note.id) this.navigate(`/notes#${slug(note.category)}`);
 			await this.loadNotes();
 		}
 	}
@@ -474,8 +565,34 @@ export default {
 	gap: 10px;
 	margin: 12px 0 6px;
 	font-size: 17px;
-	cursor: pointer;
+}
+.toggle {
+	flex: none;
+	padding: 0;
+	font-size: 15px;
+	line-height: 1;
+	background: none;
+	border: none;
 	user-select: none;
+}
+.toggle:hover { background: none; }
+.note-link { color: var(--text); text-decoration: none; }
+.note-link:hover { color: var(--accent-2); }
+
+/* a single note's page */
+.back {
+	display: inline-block;
+	margin: 8px 0 16px;
+	font-size: 15px;
+	text-decoration: none;
+}
+.back:hover { text-decoration: underline; }
+.note-list.single li { padding: 8px 28px 20px; }
+.note-title {
+	margin: 16px 0 8px;
+	font-size: clamp(26px, 4vw, 36px);
+	line-height: 1.2;
+	letter-spacing: -0.01em;
 }
 .meta {
 	display: flex;

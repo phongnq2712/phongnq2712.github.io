@@ -77,8 +77,8 @@
       </div>
     </header>
 
-    <!-- Home draws its own banner -->
-    <section v-if="currentTab !== 'HomeDashboard'" class="hero">
+    <!-- Home draws its own banner, a note page its own title -->
+    <section v-if="showHero" class="hero">
       <h1>{{ current.title }}</h1>
       <p>{{ current.subtitle }}</p>
     </section>
@@ -105,16 +105,16 @@ import LoginModal from './components/LoginModal.vue';
 import { auth, signOut } from './auth';
 import { theme, toggleTheme } from './theme';
 import PAGES from './pages.json';
+import { setPageMeta } from './pageMeta';
+import { route } from './route';
+import { noteIdFromPath } from './notePath.mjs';
 
-// Title, description and canonical URL of each tab. The built HTML of each tab
-// already has them (scripts/seo-pages.mjs); this keeps them right after in-app navigation.
-function applyPageMeta(path) {
-  const page = PAGES[path] || PAGES['/'];
-  document.title = page.title;
-  const desc = document.querySelector('meta[name="description"]');
-  if (desc) desc.setAttribute('content', page.description);
-  const canonical = document.querySelector('link[rel="canonical"]');
-  if (canonical) canonical.setAttribute('href', `https://phongnq2712.github.io${path}`);
+const normalize = (pathname) => pathname.replace(/\/+$/, '') || '/';
+
+// Title and description of a tab page. Note pages (/note/...) are set by TechNotes.
+function applyPageMeta(pathname) {
+  const path = normalize(pathname);
+  if (PAGES[path]) setPageMeta({ ...PAGES[path], path });
 }
 
 // Each tab is its own JS file, downloaded the first time the tab is opened
@@ -179,16 +179,18 @@ const TABS = [
   }
 ];
 
-// Each tab has its own address, e.g. phongnq2712.github.io/notes
+// Each tab has its own address, e.g. phongnq2712.github.io/notes.
+// A single note (/note/3-solid-design-principles) belongs to the Notes tab.
 const tabForPath = (pathname) => {
-  const path = pathname.replace(/\/+$/, '') || '/';
+  if (noteIdFromPath(pathname) !== null) return TABS.find((t) => t.id === 'TechNotes');
+  const path = normalize(pathname);
   return TABS.find((t) => t.path === path) || TABS[0];
 };
 
 export default {
   components: { ...TAB_COMPONENTS, LoginModal },
   provide() {
-    // lets a tab link to another tab (the Home dashboard)
+    // lets a tab link to another page (Home dashboard, note links in TechNotes)
     return { navigate: this.goTo };
   },
   data() {
@@ -197,11 +199,16 @@ export default {
       currentTab: tabForPath(window.location.pathname).id,
       auth,
       theme,
+      route,
       showLogin: false,
       menuOpen: false
     };
   },
   computed: {
+    // Home and note pages draw their own heading
+    showHero() {
+      return this.currentTab !== 'HomeDashboard' && noteIdFromPath(this.route.path) === null;
+    },
     current() {
       const tab = this.tabs.find((t) => t.id === this.currentTab);
       if (tab.id === 'WeatherWidget' && this.auth.session) {
@@ -211,10 +218,10 @@ export default {
     }
   },
   watch: {
-    currentTab: {
+    'route.path': {
       immediate: true,
-      handler() {
-        applyPageMeta(this.current.path);
+      handler(path) {
+        applyPageMeta(path);
       }
     }
   },
@@ -233,16 +240,22 @@ export default {
       event.preventDefault();
       this.goTo(tab.path);
     },
-    goTo(path) {
-      const tab = tabForPath(path);
-      if (tab.id === this.currentTab) return;
+    // url: a path, optionally with a hash ('/gold', '/notes#java', '/note/3-solid-design-principles')
+    goTo(url) {
+      const target = new URL(url, window.location.origin);
+      const next = target.pathname + target.hash;
+      if (next === window.location.pathname + window.location.hash) return;
+      // clicking the open tab again keeps its hash (/notes#java)
+      if (!target.hash && normalize(target.pathname) === normalize(window.location.pathname)) return;
       // set the title first, so the page view Google Analytics records on pushState has the new one
-      applyPageMeta(tab.path);
-      window.history.pushState(null, '', tab.path);
-      this.currentTab = tab.id;
+      applyPageMeta(target.pathname);
+      window.history.pushState(null, '', next);
+      route.path = target.pathname;
+      this.currentTab = tabForPath(target.pathname).id;
       window.scrollTo(0, 0);
     },
     syncFromUrl() {
+      route.path = window.location.pathname;
       this.currentTab = tabForPath(window.location.pathname).id;
     },
     toggleTheme,
