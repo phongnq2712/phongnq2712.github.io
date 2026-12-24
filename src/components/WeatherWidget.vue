@@ -140,7 +140,7 @@ import { supabase } from '../supabase';
 import { auth } from '../auth';
 import { formatTemp, conditionOf } from '../units';
 import ForecastModal from './ForecastModal.vue';
-import { DEFAULT_CITIES, OWM_KEY } from '../weather';
+import { DEFAULT_CITIES, OWM_KEY, fetchCurrent } from '../weather';
 import { sortCities, saveCityOrder } from '../cityOrder';
 
 const REFRESH_MS = 10 * 60 * 1000; // OpenWeatherMap updates about this often
@@ -450,17 +450,18 @@ export default {
     async requestWeather(name, country) {
       const q = country ? `${name},${country}` : name;
       const url = `https://api.openweathermap.org/data/2.5/forecast?q=${encodeURIComponent(q)}&units=metric&appid=${this.weatherAPIKey}`;
-      const response = await fetch(url);
+      const [current, response] = await Promise.all([fetchCurrent(name, country), fetch(url)]);
       if (response.status === 404) throw new Error('City not found');
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
-      const now = data.list[0];
+      const at = Date.now();
+      // The forecast starts at the next 3-hour step, which late in the evening is already
+      // tomorrow. Counting the current weather too makes the first day always today.
+      const now = { dt: Math.floor(at / 1000), main: { temp: current.temp }, weather: [current] };
       return {
-        at: Date.now(),
-        temp: now.main.temp,
-        description: now.weather[0].description,
-        icon: now.weather[0].icon,
-        days: summarizeDays(data.list, data.city.timezone || 0)
+        at,
+        ...current,
+        days: summarizeDays([now, ...data.list], data.city.timezone || 0)
       };
     },
 

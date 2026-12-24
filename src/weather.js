@@ -12,11 +12,12 @@ export const DEFAULT_CITIES = [
   { name: 'Sydney', country: 'AU' }
 ];
 
-// Current conditions only (lighter than the 5-day forecast the Weather tab uses)
+// Current conditions. Home and the Weather tab both use this, so they show the same temperature
 export async function fetchCurrent(name, country) {
   const q = country ? `${name},${country}` : name;
   const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(q)}&units=metric&appid=${OWM_KEY}`);
-  if (!res.ok) throw new Error('City not found');
+  if (res.status === 404) throw new Error('City not found');
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = await res.json();
   return { temp: data.main.temp, description: data.weather[0].description, icon: data.weather[0].icon };
 }
