@@ -129,7 +129,8 @@ const TAB_COMPONENTS = {
   GoldPrice: defineAsyncComponent(() => import(/* webpackChunkName: "gold" */ './components/GoldPrice.vue')),
   DailyNews: defineAsyncComponent(() => import(/* webpackChunkName: "daily" */ './components/DailyNews.vue')),
   TechNews: defineAsyncComponent(() => import(/* webpackChunkName: "tech-news" */ './components/TechNews.vue')),
-  TechNotes: defineAsyncComponent(() => import(/* webpackChunkName: "notes" */ './components/TechNotes.vue'))
+  TechNotes: defineAsyncComponent(() => import(/* webpackChunkName: "notes" */ './components/TechNotes.vue')),
+  SystemPlayground: defineAsyncComponent(() => import(/* webpackChunkName: "playground" */ './components/SystemPlayground.vue'))
 };
 
 const TABS = [
@@ -180,6 +181,14 @@ const TABS = [
     title: 'Tech notes',
     subtitle: 'Things I learned: Java, Magento, LeetCode and more.',
     icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M16 13H8 M16 17H8 M10 9H8'
+  },
+  {
+    id: 'SystemPlayground',
+    path: '/playground',
+    label: 'Playground',
+    title: 'System design playground',
+    subtitle: 'Build a system, send it traffic and see what breaks.',
+    icon: 'M9 3h6v6H9z M2 15h6v6H2z M16 15h6v6h-6z M12 9v3 M5 15v-3h14v3'
   }
 ];
 
@@ -356,7 +365,7 @@ export default {
   cursor: pointer;
   align-items: center;
   gap: 8px;
-  padding: 8px 14px;
+  padding: 8px 11px;
   white-space: nowrap;
   color: var(--muted);
   background: transparent;
@@ -423,13 +432,13 @@ export default {
 .page-leave-to { opacity: 0; transform: translateY(-8px); }
 
 /* Mobile: icons only in the nav */
-/* six tabs do not fit with labels: show icons, and the label of the open tab only */
-@media (max-width: 1240px) {
+/* seven tabs do not fit with labels: show icons, and the label of the open tab only */
+@media (max-width: 1270px) {
   a.nav-tab span { display: none; }
   a.nav-tab.active span { display: inline; }
 }
 
-/* Phones and small tablets: eight equal icons fill the row. A label or the logo would make the page wider than the screen */
+/* Phones and small tablets: nine equal icons fill the row. A label or the logo would make the page wider than the screen */
 @media (max-width: 840px) {
   .brand, .divider { display: none; }
   .nav-inner { padding: 8px 10px; }

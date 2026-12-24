@@ -22,5 +22,9 @@
   "/notes": {
     "title": "Tech notes: Java, Magento, LeetCode · Phong's Hub",
     "description": "Programming notes and code snippets on Java, Magento, LeetCode and more."
+  },
+  "/playground": {
+    "title": "System design playground: interactive simulator · Phong's Hub",
+    "description": "Connect servers, databases, caches, queues and load balancers, send traffic through them and see what breaks. A free system design simulator in your browser."
   }
 }
