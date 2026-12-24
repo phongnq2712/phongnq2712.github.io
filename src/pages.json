@@ -1,0 +1,26 @@
+{
+  "/": {
+    "title": "Phong's Hub · Weather, gold prices and daily news",
+    "description": "A personal dashboard: live weather, world and Vietnam gold prices (SJC, DOJI, PNJ), Vietnam and world headlines, tech news and programming notes."
+  },
+  "/weather": {
+    "title": "Weather around the world · Phong's Hub",
+    "description": "Current weather and 5-day forecasts for Nha Trang, Ho Chi Minh City, Toronto, New York, San Diego, Auckland and Sydney."
+  },
+  "/gold": {
+    "title": "Gold price today: live XAU, SJC and DOJI prices · Phong's Hub",
+    "description": "Live world gold price (XAU/USD) with charts and trend, giá vàng SJC, DOJI, PNJ and Bảo Tín hôm nay, the USD to VND rate and a currency converter."
+  },
+  "/daily": {
+    "title": "Daily news: Vietnam and world headlines · Phong's Hub",
+    "description": "Today's top stories from VnExpress, Tuổi Trẻ, Thanh Niên, Dân trí, BBC News, The New York Times, Al Jazeera and NPR, updated every hour."
+  },
+  "/news": {
+    "title": "Tech news: Java, Magento, AI and Kafka · Phong's Hub",
+    "description": "Daily Java, Magento, AI and Kafka news from dev.to and Hacker News, plus a hands-on Apache Kafka guide with an interactive simulator."
+  },
+  "/notes": {
+    "title": "Tech notes: Java, Magento, LeetCode · Phong's Hub",
+    "description": "Programming notes and code snippets on Java, Magento, LeetCode and more."
+  }
+}

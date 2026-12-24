@@ -104,6 +104,18 @@ import { defineAsyncComponent } from 'vue';
 import LoginModal from './components/LoginModal.vue';
 import { auth, signOut } from './auth';
 import { theme, toggleTheme } from './theme';
+import PAGES from './pages.json';
+
+// Title, description and canonical URL of each tab. The built HTML of each tab
+// already has them (scripts/seo-pages.mjs); this keeps them right after in-app navigation.
+function applyPageMeta(path) {
+  const page = PAGES[path] || PAGES['/'];
+  document.title = page.title;
+  const desc = document.querySelector('meta[name="description"]');
+  if (desc) desc.setAttribute('content', page.description);
+  const canonical = document.querySelector('link[rel="canonical"]');
+  if (canonical) canonical.setAttribute('href', `https://phongnq2712.github.io${path}`);
+}
 
 // Each tab is its own JS file, downloaded the first time the tab is opened
 // (webpack also prefetches them in the background once the page has loaded).
@@ -202,7 +214,7 @@ export default {
     currentTab: {
       immediate: true,
       handler() {
-        document.title = `${this.current.label} · Phong's Hub`;
+        applyPageMeta(this.current.path);
       }
     }
   },
@@ -224,6 +236,8 @@ export default {
     goTo(path) {
       const tab = tabForPath(path);
       if (tab.id === this.currentTab) return;
+      // set the title first, so the page view Google Analytics records on pushState has the new one
+      applyPageMeta(tab.path);
       window.history.pushState(null, '', tab.path);
       this.currentTab = tab.id;
       window.scrollTo(0, 0);
