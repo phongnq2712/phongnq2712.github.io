@@ -75,7 +75,7 @@ const sitemap = [];
 
 for (const [path, page] of Object.entries(pages)) {
 	if (path !== '/') writePage(path, page);
-	sitemap.push({ path, lastmod: today });
+	if (page.sitemap !== false) sitemap.push({ path, lastmod: today }); // false: only useful after login
 }
 
 const notes = await fetchNotes();

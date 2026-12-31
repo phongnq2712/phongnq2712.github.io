@@ -5,7 +5,7 @@
 
 			<h2 id="login-title">{{ signup ? 'Create account' : 'Welcome back' }}</h2>
 			<p class="sub">
-				{{ signup ? 'Sign up to choose your own weather cities.' : 'Log in to manage your weather cities.' }}
+				{{ signup ? 'Sign up to choose your own weather cities and keep track of your gold.' : 'Log in to manage your weather cities and your gold.' }}
 			</p>
 
 			<form @submit.prevent="submit">

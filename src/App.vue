@@ -127,6 +127,7 @@ const TAB_COMPONENTS = {
   HomeDashboard: defineAsyncComponent(() => import(/* webpackChunkName: "home" */ './components/HomeDashboard.vue')),
   WeatherWidget: defineAsyncComponent(() => import(/* webpackChunkName: "weather" */ './components/WeatherWidget.vue')),
   GoldPrice: defineAsyncComponent(() => import(/* webpackChunkName: "gold" */ './components/GoldPrice.vue')),
+  MyGold: defineAsyncComponent(() => import(/* webpackChunkName: "my-gold" */ './components/MyGold.vue')),
   DailyNews: defineAsyncComponent(() => import(/* webpackChunkName: "daily" */ './components/DailyNews.vue')),
   TechNews: defineAsyncComponent(() => import(/* webpackChunkName: "tech-news" */ './components/TechNews.vue')),
   TechNotes: defineAsyncComponent(() => import(/* webpackChunkName: "notes" */ './components/TechNotes.vue')),
@@ -158,6 +159,13 @@ const TABS = [
     title: 'Gold price',
     subtitle: 'The world gold price, live, in USD or Vietnamese dong.',
     icon: 'M2 20h9l-1.5-5h-6z M13 20h9l-1.5-5h-6z M7.5 13h9L15 8H9z'
+  },
+  {
+    id: 'MyGold',
+    path: '/my-gold',
+    parent: 'GoldPrice',
+    title: 'My gold',
+    subtitle: 'What you bought, where, and what it is worth now.'
   },
   {
     id: 'DailyNews',

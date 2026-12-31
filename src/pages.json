@@ -11,6 +11,11 @@
     "title": "Gold price today: live XAU, SJC and DOJI prices · Phong's Hub",
     "description": "Live world gold price (XAU/USD) with charts and trend, giá vàng SJC, DOJI, PNJ and Bảo Tín hôm nay, the USD to VND rate and a currency converter."
   },
+  "/my-gold": {
+    "title": "My gold: purchases and profit · Phong's Hub",
+    "description": "Record the gold you bought, the shop and the price, and see your profit or loss in total and per shop.",
+    "sitemap": false
+  },
   "/daily": {
     "title": "Daily news: Vietnam and world headlines · Phong's Hub",
     "description": "Today's top stories from VnExpress, Tuổi Trẻ, Thanh Niên, Dân trí, BBC News, The New York Times, Al Jazeera and NPR, updated every hour."
