@@ -1,9 +1,14 @@
 <template>
 	<div class="notes-all">
 		<template v-if="noteId === null">
-		<div class="search">
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M21 21l-4.35-4.35" /></svg>
-			<input v-model.trim="query" type="search" placeholder="Search notes, code, or #tags..." aria-label="Search notes" />
+		<div class="top">
+			<div class="search">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16z M21 21l-4.35-4.35" /></svg>
+				<input v-model.trim="query" type="search" placeholder="Search notes, code, or #tags..." aria-label="Search notes" />
+			</div>
+			<a class="playground-link" href="/playground" title="System design playground" aria-label="System design playground" @click="go($event, '/playground')">
+				<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6v6H9z M2 15h6v6H2z M16 15h6v6h-6z M12 9v3 M5 15v-3h14v3" /></svg>
+			</a>
 		</div>
 
 		<div v-if="!filtering" class="tabs">
@@ -436,7 +441,30 @@ export default {
 	text-align: left;
 }
 
-.search { position: relative; margin-bottom: 18px; }
+.top { display: flex; align-items: center; gap: 12px; margin-bottom: 18px; }
+.playground-link {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 48px;
+	height: 48px;
+	color: var(--on-accent);
+	background: var(--gradient);
+	border-radius: 14px;
+	transition: transform 0.15s, box-shadow 0.15s;
+}
+.playground-link:hover { transform: translateY(-2px); box-shadow: 0 6px 20px var(--glow-1); }
+.playground-link svg {
+	width: 24px;
+	height: 24px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.search { position: relative; flex: 1; min-width: 0; }
 .search svg {
 	position: absolute;
 	top: 50%;

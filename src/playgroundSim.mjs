@@ -244,7 +244,12 @@ export function explain({ nodes, edges }, result) {
 
 	const backlog = used.find((n) => n.type === 'queue' && result.parts[n.id].waiting > result.parts[n.id].arriving);
 	if (backlog) {
-		return targetsOf(edges, backlog.id).length
+		const next = targetsOf(edges, backlog.id);
+		const taken = next.reduce((sum, id) => sum + result.flow[edgeKey({ from: backlog.id, to: id })], 0);
+		if (next.length && taken >= result.parts[backlog.id].arriving) {
+			return { tone: 'busy', text: 'Visitors get a quick answer. The part behind the queue keeps up with new jobs, and uses the time left over for the waiting ones.' };
+		}
+		return next.length
 			? { tone: 'busy', text: 'Visitors get a quick answer, but jobs are piling up in the queue faster than they are done. That is fine for a short peak.' }
 			: { tone: 'busy', text: 'Jobs are piling up: nothing takes work from the queue. Connect it to a server.' };
 	}

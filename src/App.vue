@@ -18,11 +18,11 @@
 
         <nav class="tabs-nav" aria-label="Sections">
           <a
-            v-for="tab in tabs"
+            v-for="tab in navTabs"
             :key="tab.id"
             :href="tab.path"
-            :class="['nav-tab', currentTab === tab.id && 'active']"
-            :aria-current="currentTab === tab.id ? 'page' : null"
+            :class="['nav-tab', openNavId === tab.id && 'active']"
+            :aria-current="openNavId === tab.id ? 'page' : null"
             :title="tab.label"
             @click="onNav($event, tab)"
           >
@@ -133,6 +133,7 @@ const TAB_COMPONENTS = {
   SystemPlayground: defineAsyncComponent(() => import(/* webpackChunkName: "playground" */ './components/SystemPlayground.vue'))
 };
 
+// `parent`: a page inside another tab. It has no menu item, its parent's is highlighted.
 const TABS = [
   {
     id: 'HomeDashboard',
@@ -185,10 +186,9 @@ const TABS = [
   {
     id: 'SystemPlayground',
     path: '/playground',
-    label: 'Playground',
+    parent: 'TechNotes',
     title: 'System design playground',
-    subtitle: 'Build a system, send it traffic and see what breaks.',
-    icon: 'M9 3h6v6H9z M2 15h6v6H2z M16 15h6v6h-6z M12 9v3 M5 15v-3h14v3'
+    subtitle: 'Build a system, send it traffic and see what breaks.'
   }
 ];
 
@@ -218,6 +218,12 @@ export default {
     };
   },
   computed: {
+    navTabs() {
+      return this.tabs.filter((t) => !t.parent);
+    },
+    openNavId() {
+      return this.current.parent || this.current.id;
+    },
     // Home and note pages draw their own heading
     showHero() {
       return this.currentTab !== 'HomeDashboard' && noteIdFromPath(this.route.path) === null;
@@ -365,7 +371,7 @@ export default {
   cursor: pointer;
   align-items: center;
   gap: 8px;
-  padding: 8px 11px;
+  padding: 8px 14px;
   white-space: nowrap;
   color: var(--muted);
   background: transparent;
@@ -432,13 +438,13 @@ export default {
 .page-leave-to { opacity: 0; transform: translateY(-8px); }
 
 /* Mobile: icons only in the nav */
-/* seven tabs do not fit with labels: show icons, and the label of the open tab only */
-@media (max-width: 1270px) {
+/* six tabs do not fit with labels: show icons, and the label of the open tab only */
+@media (max-width: 1240px) {
   a.nav-tab span { display: none; }
   a.nav-tab.active span { display: inline; }
 }
 
-/* Phones and small tablets: nine equal icons fill the row. A label or the logo would make the page wider than the screen */
+/* Phones and small tablets: eight equal icons fill the row. A label or the logo would make the page wider than the screen */
 @media (max-width: 840px) {
   .brand, .divider { display: none; }
   .nav-inner { padding: 8px 10px; }

@@ -1,5 +1,7 @@
 <template>
 	<div class="playground">
+		<a class="back" href="/notes" @click="backToNotes">← Notes</a>
+
 		<!-- Run and load -->
 		<div class="toolbar">
 			<button :class="{ primary: !running }" @click="running ? pause() : start()">{{ running ? 'Pause' : 'Start' }}</button>
@@ -131,6 +133,7 @@
 						<li>Drag a <strong>Cache</strong> onto the line between the server and the database.</li>
 						<li>Click the cache and <strong>crash it</strong>. See what happens to the database.</li>
 					</ol>
+					<button class="more" @click="showGuide">Step-by-step practice ↓</button>
 				</template>
 			</div>
 		</div>
@@ -152,6 +155,8 @@
 
 		<p class="muted note">A simplified model that runs in your browser. The numbers show how systems behave, not what real servers can handle.</p>
 
+		<PlaygroundGuide ref="guide" class="practice" />
+
 		<!-- Part that follows the pointer while it is dragged from the list -->
 		<div v-if="drag && drag.kind === 'new' && drag.moved" :class="['ghost', `t-${drag.type}`]" :style="{ transform: `translate(${drag.clientX}px, ${drag.clientY}px) translate(-50%, -50%)` }">
 			{{ PARTS[drag.type].label }}
@@ -161,6 +166,7 @@
 
 <script>
 import { PARTS, simulate, explain, connectError, edgeKey } from '../playgroundSim.mjs';
+import PlaygroundGuide from './PlaygroundGuide.vue';
 
 const STORAGE_KEY = 'playground-v1';
 const W = 780;
@@ -235,6 +241,8 @@ const toPath = (p) => `M${p[0]} ${p[1]} C${p[2]} ${p[3]} ${p[4]} ${p[5]} ${p[6]}
 
 export default {
 	name: 'SystemPlayground',
+	components: { PlaygroundGuide },
+	inject: ['navigate'],
 	data() {
 		return {
 			PARTS,
@@ -349,6 +357,16 @@ export default {
 			} catch {
 				// storage is full or blocked: the design still works, it is just not kept
 			}
+		},
+
+		backToNotes(event) {
+			// Ctrl/Cmd/Shift-click opens a new browser tab, as with any link
+			if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+			event.preventDefault();
+			this.navigate('/notes');
+		},
+		showGuide() {
+			this.$refs.guide.$el.scrollIntoView({ behavior: this.reducedMotion ? 'auto' : 'smooth' });
 		},
 
 		/* ---- running ---- */
@@ -623,6 +641,11 @@ export default {
 .s-busy { --s: var(--c-gold); }
 .s-over, .s-crashed { --s: var(--danger); }
 
+.back { justify-self: start; font-size: 15px; text-decoration: none; }
+.back:hover { text-decoration: underline; }
+.more { margin-top: 14px; }
+.practice { margin-top: 14px; scroll-margin-top: 80px; } /* below the sticky menu */
+
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .hint { margin-left: auto; }
 .hint, .muted { color: var(--muted); font-size: 14px; }
@@ -751,6 +774,7 @@ input[type="range"] { width: 100%; padding: 0; accent-color: var(--accent); }
 	.editor { display: contents; }
 	.settings { order: 1; }
 	.note { order: 2; }
+	.practice { order: 3; }
 	.palette { flex-flow: row wrap; }
 	.hint { margin-left: 0; }
 }
