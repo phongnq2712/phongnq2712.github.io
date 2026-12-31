@@ -72,6 +72,14 @@ export async function fetchVnGold() {
 	}
 }
 
+// What SJC pays for its 99,99 ring (Nhẫn SJC 99,99), in VND per chỉ. Only vang.today has it.
+export async function fetchSjcRing() {
+	const { rows, updatedAt } = await fromVangToday();
+	const ring = rows.find((r) => r.code === 'SJ9999');
+	if (!ring || !ring.buy) throw new Error('No SJC ring price');
+	return { price: ring.buy / 10, updatedAt };
+}
+
 export const BRAND_ORDER = BRANDS.map((b) => b.id);
 
 // the reference price people quote: SJC bars at SJC itself, or else any SJC bar

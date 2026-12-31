@@ -13,7 +13,7 @@
 				<dl v-if="purchases.length" class="summary">
 					<div class="card"><dt>Gold bought</dt><dd>{{ chi(all.quantity) }} chỉ</dd><small>{{ chi(all.quantity / 10) }} lượng</small></div>
 					<div class="card"><dt>Total paid</dt><dd>{{ vnd(all.paid) }}</dd><small>average {{ vnd(all.averageBuy) }} per chỉ</small></div>
-					<div class="card"><dt>Worth now</dt><dd>{{ vnd(all.worth) }}</dd><small>at the sell prices you entered</small></div>
+					<div class="card"><dt>Worth now</dt><dd>{{ vnd(all.worth) }}</dd><small>at the sell prices below</small></div>
 					<div class="card"><dt>{{ all.profit < 0 ? 'Loss' : 'Profit' }}</dt><dd :class="tone(all.profit)">{{ signed(all.profit) }}</dd><small :class="tone(all.profit)">{{ percent(all.percent) }}</small></div>
 				</dl>
 
@@ -31,7 +31,7 @@
 							<label>Shop<input v-model="form.shop" list="gold-shops" maxlength="80" placeholder="PNJ, DOJI..." required @input="suggestSellPrice" /></label>
 							<label>Weight (chỉ)<input v-model="form.quantity" inputmode="decimal" placeholder="0,5" required @input="suggestSellPrice" /></label>
 							<label>You paid (₫ {{ amountFor }})<input :value="form.buy_price" inputmode="numeric" placeholder="8.275.000" required @input="typePrice($event, form, 'buy_price')" /></label>
-							<label>Sells for now (₫ {{ amountFor }})<input :value="form.sell_price" inputmode="numeric" placeholder="8.100.000" required @input="typeSellPrice" /></label>
+							<label>Sells for now (₫ {{ amountFor }})<input :value="form.sell_price" inputmode="numeric" placeholder="8.100.000" :readonly="formIsLive" required @input="typeSellPrice" /></label>
 						</div>
 						<fieldset class="mode">
 							<legend>The two amounts are for</legend>
@@ -41,6 +41,7 @@
 						<datalist id="gold-shops"><option v-for="s in shopNames" :key="s" :value="s" /></datalist>
 						<p class="muted small">
 							"Sells for now" is what the shop pays you today. 1 lượng = 10 chỉ.
+							<template v-if="formIsLive">For SJC it is filled in for you: the current price of Nhẫn SJC 99,99.</template>
 						</p>
 						<p v-if="preview" class="preview" role="status">
 							{{ chi(preview.quantity) }} chỉ: paid <strong>{{ vnd(preview.paid) }}</strong> in total ({{ vnd(preview.averageBuy) }} per chỉ)<template v-if="preview.worth">,
@@ -63,7 +64,7 @@
 				<template v-else>
 					<section class="card" aria-labelledby="by-shop">
 						<h2 id="by-shop">By shop</h2>
-						<p class="muted small">When a shop changes its price, enter it here. It updates every purchase from that shop.</p>
+						<p class="muted small">When a shop changes its price, enter it here. It updates every purchase from that shop. SJC updates by itself, from the price of Nhẫn SJC 99,99.</p>
 						<div class="table-wrap">
 							<table>
 								<thead>
@@ -86,7 +87,11 @@
 										<td class="num">{{ vnd(s.worth) }}</td>
 										<td :class="['num', tone(s.profit)]">{{ signed(s.profit) }}<br /><small>{{ percent(s.percent) }}</small></td>
 										<td>
-											<form class="price-form" @submit.prevent="updateShopPrice(s)">
+											<template v-if="isLive(s.name)">
+												<strong>{{ vnd(sjc.price) }}</strong><br />
+												<small>Auto · Nhẫn SJC 99,99 · {{ time(sjc.updatedAt) }}</small>
+											</template>
+											<form v-else class="price-form" @submit.prevent="updateShopPrice(s)">
 												<input
 													:value="shopPrices[s.key] ?? digits(s.sellPrice)"
 													inputmode="numeric"
@@ -96,7 +101,8 @@
 												/>
 												<button type="submit" :disabled="saving || !parseVnd(shopPrices[s.key] || '')">Update</button>
 											</form>
-											<label v-if="shopPrices[s.key] && s.similar.length" class="also">
+											<small v-if="sjcFailed && isSjc(s.name)">Could not get the SJC price. This is the last one saved.</small>
+											<label v-if="!isLive(s.name) && shopPrices[s.key] && s.similar.length" class="also">
 												<input type="checkbox" :checked="!onlyThisShop[s.key]" @change="onlyThisShop[s.key] = !$event.target.checked" />
 												<span>also {{ namesOf(s.similar) }}</span>
 											</label>
@@ -156,9 +162,12 @@
 <script>
 import { supabase } from '../supabase';
 import { auth } from '../auth';
+import { fetchSjcRing } from '../goldVn';
 import { totals, byShop, shopKey, similarShops, parseVnd, parseQuantity, pricePerChi } from '../goldHoldings.mjs';
 
 const KNOWN_SHOPS = ['SJC', 'DOJI', 'PNJ', 'Bảo Tín Minh Châu'];
+const SJC = 'sjc'; // shopKey of the only shop with a live price
+const SJC_EVERY = 5 * 60 * 1000;
 const MAX_PRICE = 1e9; // same limit as the database (gold-purchases.sql)
 
 // today in the visitor's own time zone, as YYYY-MM-DD
@@ -178,7 +187,9 @@ export default {
 	data() {
 		return {
 			auth,
-			purchases: [],
+			saved: [], // rows as stored; `purchases` has the live SJC price in them
+			sjc: null, // { price per chỉ, updatedAt }
+			sjcFailed: false,
 			loading: false,
 			loaded: false,
 			saving: false,
@@ -193,11 +204,17 @@ export default {
 		userId() {
 			return this.auth.session ? this.auth.session.user.id : null;
 		},
+		purchases() {
+			return this.saved.map((p) => (this.isLive(p.shop) ? { ...p, sell_price: this.sjc.price } : p));
+		},
+		formIsLive() {
+			return this.isLive(this.form.shop);
+		},
 		all() {
 			return totals(this.purchases);
 		},
 		shops() {
-			return byShop(this.purchases).map((s) => ({ ...s, similar: this.purchases.filter((p) => similarShops(p.shop, s.name)) }));
+			return byShop(this.purchases).map((s) => ({ ...s, similar: this.purchases.filter((p) => !this.isLive(p.shop) && similarShops(p.shop, s.name)) }));
 		},
 		rows() {
 			return this.purchases.map((p) => ({ ...p, ...totals([p]) }));
@@ -213,9 +230,9 @@ export default {
 		othersToUpdate() {
 			const { shop, id } = this.form;
 			const { sell_price } = this.formPrices();
-			if (!sell_price) return [];
+			if (!sell_price || this.formIsLive) return []; // SJC purchases all get the live price anyway
 			return this.purchases.filter(
-				(p) => p.id !== id && (shopKey(p.shop) === shopKey(shop) || similarShops(p.shop, shop)) && Math.abs(p.sell_price - sell_price) >= 1
+				(p) => p.id !== id && !this.isLive(p.shop) && (shopKey(p.shop) === shopKey(shop) || similarShops(p.shop, shop)) && Math.abs(p.sell_price - sell_price) >= 1
 			);
 		},
 		// "for 0,5 chỉ", so it is clear which amount to type
@@ -234,17 +251,49 @@ export default {
 		userId: {
 			immediate: true,
 			handler() {
-				this.purchases = [];
+				this.saved = [];
 				this.loaded = false;
 				this.error = '';
 				this.shopPrices = {};
 				this.onlyThisShop = {};
 				this.closeForm();
-				if (this.userId) this.load();
+				if (this.userId) {
+					this.load();
+					this.loadSjc();
+				}
 			}
 		}
 	},
+	// keep-alive: only refresh the SJC price while the page is visible
+	activated() {
+		this.loadSjc();
+		this.timer = setInterval(this.loadSjc, SJC_EVERY);
+	},
+	deactivated() {
+		clearInterval(this.timer);
+	},
+	beforeUnmount() {
+		clearInterval(this.timer);
+	},
 	methods: {
+		isSjc: (shop) => shopKey(shop) === SJC,
+		isLive(shop) {
+			return !!this.sjc && shopKey(shop) === SJC;
+		},
+		// When this fails, SJC purchases keep the price they were saved with, or the last one loaded
+		async loadSjc() {
+			if (!this.userId || this.sjcLoading) return;
+			this.sjcLoading = true;
+			try {
+				this.sjc = await fetchSjcRing();
+				this.sjcFailed = false;
+				if (this.formIsLive) this.suggestSellPrice();
+			} catch (e) {
+				this.sjcFailed = true;
+			}
+			this.sjcLoading = false;
+		},
+		time: (ms) => new Date(ms).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }),
 		today,
 		digits,
 		parseVnd,
@@ -284,7 +333,7 @@ export default {
 				this.error = `Could not load your purchases: ${error.message}`;
 				return;
 			}
-			this.purchases = data;
+			this.saved = data;
 			this.loaded = true;
 		},
 		typeSellPrice(event) {
@@ -294,8 +343,8 @@ export default {
 		// a shop that is already in the list: fill in its last known sell price, until one is typed
 		suggestSellPrice() {
 			const form = this.form;
-			if (form.sell_price && !form.suggested) return;
-			const last = this.purchases.find((p) => shopKey(p.shop) === shopKey(form.shop));
+			if (form.sell_price && !form.suggested && !this.formIsLive) return;
+			const last = this.formIsLive ? { sell_price: this.sjc.price } : this.purchases.find((p) => shopKey(p.shop) === shopKey(form.shop));
 			form.sell_price = last ? digits(last.sell_price * (form.whole ? this.formQuantity : 1)) : '';
 			form.suggested = !!form.sell_price;
 		},
@@ -322,7 +371,7 @@ export default {
 				buy_price: digits(p.buy_price * p.quantity),
 				sell_price: digits(p.sell_price * p.quantity),
 				whole: true,
-				suggested: false,
+				suggested: this.isLive(p.shop),
 				updateOthers: true
 			};
 			this.formOpen = true;
@@ -406,6 +455,7 @@ h2 { margin: 0 0 12px; font-size: 20px; }
 
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 12px; }
 .fields label { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: 13px; }
+.fields input[readonly] { opacity: 0.7; cursor: default; }
 .fields input { width: 100%; min-width: 0; height: 44px; padding: 0 12px; font-size: 16px; }
 .form-head { margin: 0; }
 .form-body { margin-top: 16px; }
