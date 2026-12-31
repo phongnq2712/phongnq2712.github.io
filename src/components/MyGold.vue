@@ -12,7 +12,7 @@
 				<!-- Everything together -->
 				<dl v-if="purchases.length" class="summary">
 					<div class="card"><dt>Gold bought</dt><dd>{{ chi(all.quantity) }} chỉ</dd><small>{{ chi(all.quantity / 10) }} lượng</small></div>
-					<div class="card"><dt>Paid</dt><dd>{{ vnd(all.paid) }}</dd><small>average {{ vnd(all.averageBuy) }} per chỉ</small></div>
+					<div class="card"><dt>Total paid</dt><dd>{{ vnd(all.paid) }}</dd><small>average {{ vnd(all.averageBuy) }} per chỉ</small></div>
 					<div class="card"><dt>Worth now</dt><dd>{{ vnd(all.worth) }}</dd><small>at the sell prices you entered</small></div>
 					<div class="card"><dt>{{ all.profit < 0 ? 'Loss' : 'Profit' }}</dt><dd :class="tone(all.profit)">{{ signed(all.profit) }}</dd><small :class="tone(all.profit)">{{ percent(all.percent) }}</small></div>
 				</dl>
@@ -22,15 +22,24 @@
 					<h2>{{ form.id ? 'Edit purchase' : 'Add a purchase' }}</h2>
 					<div class="fields">
 						<label>Date<input v-model="form.bought_on" type="date" :max="today()" required /></label>
-						<label>Shop<input v-model="form.shop" list="gold-shops" maxlength="80" placeholder="PNJ, DOJI..." required @change="suggestSellPrice" /></label>
-						<label>Weight (chỉ)<input v-model="form.quantity" inputmode="decimal" placeholder="2" required /></label>
-						<label>Buy price (₫ per chỉ)<input :value="form.buy_price" inputmode="numeric" placeholder="14.500.000" required @input="typePrice($event, form, 'buy_price')" /></label>
-						<label>Sell price now (₫ per chỉ)<input :value="form.sell_price" inputmode="numeric" placeholder="14.200.000" required @input="typePrice($event, form, 'sell_price')" /></label>
+						<label>Shop<input v-model="form.shop" list="gold-shops" maxlength="80" placeholder="PNJ, DOJI..." required @input="suggestSellPrice" /></label>
+						<label>Weight (chỉ)<input v-model="form.quantity" inputmode="decimal" placeholder="0,5" required @input="suggestSellPrice" /></label>
+						<label>You paid (₫ {{ amountFor }})<input :value="form.buy_price" inputmode="numeric" placeholder="8.275.000" required @input="typePrice($event, form, 'buy_price')" /></label>
+						<label>Sells for now (₫ {{ amountFor }})<input :value="form.sell_price" inputmode="numeric" placeholder="8.100.000" required @input="typeSellPrice" /></label>
 					</div>
+					<fieldset class="mode">
+						<legend>The two amounts are for</legend>
+						<label><input v-model="form.whole" type="radio" :value="true" @change="suggestSellPrice" /> {{ formQuantity ? `all ${chi(formQuantity)} chỉ` : 'the whole weight' }}</label>
+						<label><input v-model="form.whole" type="radio" :value="false" @change="suggestSellPrice" /> 1 chỉ</label>
+					</fieldset>
 					<datalist id="gold-shops"><option v-for="s in shopNames" :key="s" :value="s" /></datalist>
 					<p class="muted small">
-						The sell price is what the shop pays you today. 1 lượng = 10 chỉ.
-						<strong v-if="formTotal">You paid {{ vnd(formTotal) }} in total.</strong>
+						"Sells for now" is what the shop pays you today. 1 lượng = 10 chỉ.
+					</p>
+					<p v-if="preview" class="preview" role="status">
+						{{ chi(preview.quantity) }} chỉ: paid <strong>{{ vnd(preview.paid) }}</strong> in total ({{ vnd(preview.averageBuy) }} per chỉ)<template v-if="preview.worth">,
+						worth <strong>{{ vnd(preview.worth) }}</strong> now ({{ vnd(preview.worth / preview.quantity) }} per chỉ),
+						{{ preview.profit < 0 ? 'loss' : 'profit' }} <strong :class="tone(preview.profit)">{{ signed(preview.profit) }}</strong></template>.
 					</p>
 					<div class="actions">
 						<button type="submit" :disabled="saving">{{ form.id ? 'Update' : 'Add' }}</button>
@@ -50,8 +59,8 @@
 									<tr>
 										<th scope="col">Shop</th>
 										<th scope="col" class="num">Chỉ</th>
-										<th scope="col" class="num">Average buy price</th>
-										<th scope="col" class="num">Paid</th>
+										<th scope="col" class="num">Average buy price per chỉ</th>
+										<th scope="col" class="num">Total paid</th>
 										<th scope="col" class="num">Worth now</th>
 										<th scope="col" class="num">Profit / loss</th>
 										<th scope="col">Sell price now (₫ per chỉ)</th>
@@ -85,6 +94,10 @@
 
 					<section class="card" aria-labelledby="purchases">
 						<h2 id="purchases">Purchases</h2>
+						<p class="muted small">
+							<strong>Total paid</strong> is the money you paid for that purchase: weight × buy price per chỉ.
+							<strong>Worth now</strong> is weight × sell price per chỉ. <strong>Profit / loss</strong> is worth now minus total paid.
+						</p>
 						<div class="table-wrap">
 							<table>
 								<thead>
@@ -92,9 +105,10 @@
 										<th scope="col">Date</th>
 										<th scope="col">Shop</th>
 										<th scope="col" class="num">Chỉ</th>
-										<th scope="col" class="num">Buy price</th>
-										<th scope="col" class="num">Sell price now</th>
-										<th scope="col" class="num">Paid</th>
+										<th scope="col" class="num">Buy price per chỉ</th>
+										<th scope="col" class="num">Sell price per chỉ</th>
+										<th scope="col" class="num">Total paid</th>
+										<th scope="col" class="num">Worth now</th>
 										<th scope="col" class="num">Profit / loss</th>
 										<th scope="col"><span class="sr-only">Actions</span></th>
 									</tr>
@@ -107,6 +121,7 @@
 										<td class="num">{{ vnd(p.buy_price) }}</td>
 										<td class="num">{{ vnd(p.sell_price) }}</td>
 										<td class="num">{{ vnd(p.paid) }}</td>
+										<td class="num">{{ vnd(p.worth) }}</td>
 										<td :class="['num', tone(p.profit)]">{{ signed(p.profit) }}<br /><small>{{ percent(p.percent) }}</small></td>
 										<td class="row-actions">
 											<button :aria-label="`Edit the purchase of ${day(p.bought_on)} at ${p.shop}`" @click="edit(p)">Edit</button>
@@ -126,7 +141,7 @@
 <script>
 import { supabase } from '../supabase';
 import { auth } from '../auth';
-import { totals, byShop, shopKey, parseVnd, parseQuantity } from '../goldHoldings.mjs';
+import { totals, byShop, shopKey, parseVnd, parseQuantity, pricePerChi } from '../goldHoldings.mjs';
 
 const KNOWN_SHOPS = ['SJC', 'DOJI', 'PNJ', 'Bảo Tín Minh Châu'];
 const MAX_PRICE = 1e9; // same limit as the database (gold-purchases.sql)
@@ -137,7 +152,9 @@ function today() {
 	return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 const digits = (n) => (n ? Math.round(n).toLocaleString('vi-VN') : '');
-const emptyForm = () => ({ id: null, bought_on: today(), shop: '', quantity: '', buy_price: '', sell_price: '' });
+// whole: the two amounts are for the whole weight, not for 1 chỉ
+// suggested: sell_price was filled in by the page, not typed
+const emptyForm = () => ({ id: null, bought_on: today(), shop: '', quantity: '', buy_price: '', sell_price: '', whole: true, suggested: false });
 
 export default {
 	name: 'MyGold',
@@ -171,8 +188,18 @@ export default {
 			const own = this.shops.map((s) => s.name);
 			return [...own, ...KNOWN_SHOPS.filter((n) => !this.shops.some((s) => s.key === shopKey(n)))];
 		},
-		formTotal() {
-			return (parseQuantity(this.form.quantity) || 0) * parseVnd(this.form.buy_price);
+		formQuantity() {
+			return parseQuantity(this.form.quantity) || 0;
+		},
+		// "for 0,5 chỉ", so it is clear which amount to type
+		amountFor() {
+			if (!this.form.whole) return 'per chỉ';
+			return this.formQuantity ? `for ${this.chi(this.formQuantity)} chỉ` : 'in total';
+		},
+		// what the form means, before it is saved
+		preview() {
+			const { quantity, buy_price, sell_price } = this.formPrices();
+			return quantity && buy_price ? totals([{ quantity, buy_price, sell_price }]) : null;
 		}
 	},
 	watch: {
@@ -230,11 +257,23 @@ export default {
 			this.purchases = data;
 			this.loaded = true;
 		},
-		// a shop that is already in the list: start with its last known sell price
+		typeSellPrice(event) {
+			this.form.suggested = false;
+			this.typePrice(event, this.form, 'sell_price');
+		},
+		// a shop that is already in the list: fill in its last known sell price, until one is typed
 		suggestSellPrice() {
-			if (this.form.sell_price) return;
-			const last = this.purchases.find((p) => shopKey(p.shop) === shopKey(this.form.shop));
-			if (last) this.form.sell_price = digits(last.sell_price);
+			const form = this.form;
+			if (form.sell_price && !form.suggested) return;
+			const last = this.purchases.find((p) => shopKey(p.shop) === shopKey(form.shop));
+			form.sell_price = last ? digits(last.sell_price * (form.whole ? this.formQuantity : 1)) : '';
+			form.suggested = !!form.sell_price;
+		},
+		// the form's amounts as prices per chỉ, which is what is stored
+		formPrices() {
+			const quantity = this.formQuantity;
+			const price = (text) => (quantity ? pricePerChi(parseVnd(text), quantity, this.form.whole) : 0);
+			return { quantity, buy_price: price(this.form.buy_price), sell_price: price(this.form.sell_price) };
 		},
 		resetForm() {
 			this.form = emptyForm();
@@ -245,8 +284,10 @@ export default {
 				bought_on: p.bought_on,
 				shop: p.shop,
 				quantity: String(p.quantity).replace('.', ','),
-				buy_price: digits(p.buy_price),
-				sell_price: digits(p.sell_price)
+				buy_price: digits(p.buy_price * p.quantity),
+				sell_price: digits(p.sell_price * p.quantity),
+				whole: true,
+				suggested: false
 			};
 			this.$refs.form.scrollIntoView({ block: 'center' });
 		},
@@ -269,13 +310,11 @@ export default {
 			const fields = {
 				bought_on,
 				shop: this.form.shop.normalize('NFC').trim().replace(/\s+/g, ' '),
-				quantity: parseQuantity(this.form.quantity),
-				buy_price: parseVnd(this.form.buy_price),
-				sell_price: parseVnd(this.form.sell_price)
+				...this.formPrices()
 			};
 			if (!fields.shop) this.error = 'Enter the shop.';
 			else if (!(fields.quantity > 0 && fields.quantity < 1e6)) this.error = 'Enter the weight in chỉ, for example 2 or 0,5.';
-			else if (![fields.buy_price, fields.sell_price].every((n) => n > 0 && n <= MAX_PRICE)) this.error = 'Enter both prices in VND per chỉ, up to 1.000.000.000.';
+			else if (![fields.buy_price, fields.sell_price].every((n) => n >= 1 && n <= MAX_PRICE)) this.error = 'Enter both amounts in VND, up to 1.000.000.000 per chỉ.';
 			else {
 				const table = supabase.from('gold_purchases');
 				if (await this.change(id ? table.update(fields).eq('id', id) : table.insert(fields), 'save')) this.resetForm();
@@ -324,6 +363,11 @@ h2 { margin: 0 0 12px; font-size: 20px; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 12px; }
 .fields label { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: 13px; }
 .fields input { width: 100%; min-width: 0; height: 44px; padding: 0 12px; font-size: 16px; }
+.mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 14px 0 0; padding: 0; border: 0; font-size: 14px; }
+.mode legend { float: left; padding: 0; color: var(--muted); }
+.mode label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.mode input { accent-color: var(--accent); }
+.preview { margin: 0 0 14px; padding: 10px 14px; border-radius: 8px; background: var(--code-bg); }
 .actions { display: flex; gap: 10px; }
 
 .table-wrap { position: relative; overflow-x: auto; } /* relative: keeps .sr-only inside the scroll area */

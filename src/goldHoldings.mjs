@@ -42,6 +42,10 @@ export function byShop(purchases) {
 // "14.500.000" -> 14500000 (whole VND, so every separator is a thousands separator)
 export const parseVnd = (text) => Number(String(text).replace(/\D/g, ''));
 
+// The price per chỉ, from an amount for the whole weight or already for 1 chỉ.
+// 4 decimals, like the database, so that weight × price gives the amount back.
+export const pricePerChi = (amount, quantity, whole) => (whole ? Math.round((amount / quantity) * 1e4) / 1e4 : amount);
+
 // "1,5" or "1.5" -> 1.5; NaN when it is not a weight with at most 2 decimals
 export function parseQuantity(text) {
 	const s = String(text).trim().replace(',', '.');

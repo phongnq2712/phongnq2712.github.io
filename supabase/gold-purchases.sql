@@ -8,10 +8,16 @@ create table if not exists public.gold_purchases (
   bought_on date not null,
   shop text not null check (char_length(btrim(shop)) between 1 and 80),
   quantity numeric(8, 2) not null check (quantity > 0),
-  buy_price bigint not null check (buy_price between 1 and 1000000000),
-  sell_price bigint not null check (sell_price between 1 and 1000000000),
+  buy_price numeric(15, 4) not null check (buy_price between 1 and 1000000000),
+  sell_price numeric(15, 4) not null check (sell_price between 1 and 1000000000),
   created_at timestamptz not null default now()
 );
+
+-- The first version had whole numbers. Decimals are needed because the page divides the amount
+-- paid by the weight: 100.000.000 for 7 chỉ must still add up to 100.000.000.
+alter table public.gold_purchases
+  alter column buy_price type numeric(15, 4),
+  alter column sell_price type numeric(15, 4);
 
 create index if not exists gold_purchases_user_id_idx on public.gold_purchases (user_id);
 
