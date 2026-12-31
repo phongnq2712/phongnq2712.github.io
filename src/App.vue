@@ -83,7 +83,13 @@
 
     <!-- Home draws its own banner, a note page its own title -->
     <section v-if="showHero" class="hero">
-      <h1>{{ current.title }}</h1>
+      <div :class="{ 'title-row': showMyGold }">
+        <h1>{{ current.title }}</h1>
+        <a v-if="showMyGold" class="my-gold-link" href="/my-gold" @click="onNav($event, { path: '/my-gold' })">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="current.icon" /></svg>
+          My Gold
+        </a>
+      </div>
       <p>{{ current.subtitle }}</p>
     </section>
 
@@ -235,6 +241,10 @@ export default {
     // Home and note pages draw their own heading
     showHero() {
       return this.currentTab !== 'HomeDashboard' && noteIdFromPath(this.route.path) === null;
+    },
+    // members only: their own gold purchases, next to the title of the Gold tab
+    showMyGold() {
+      return this.currentTab === 'GoldPrice' && !!this.auth.session;
     },
     current() {
       const tab = this.tabs.find((t) => t.id === this.currentTab);
@@ -422,6 +432,31 @@ export default {
   color: transparent;
 }
 .hero p { margin: 0; color: var(--muted); font-size: 18px; }
+
+.title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 18px; }
+.my-gold-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--on-accent);
+  text-decoration: none;
+  background: var(--gradient);
+  border-radius: 999px;
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+.my-gold-link:hover { transform: translateY(-2px); box-shadow: 0 6px 20px var(--glow-1); }
+.my-gold-link svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 
 /* Page */
 .page {

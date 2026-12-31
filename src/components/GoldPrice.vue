@@ -19,12 +19,6 @@
 			</div>
 		</section>
 
-		<!-- Members only -->
-		<a v-if="auth.session" class="card my-gold-link" href="/my-gold" @click="openMyGold">
-			<span><strong>My gold</strong><span class="muted">Record what you bought and see your profit or loss</span></span>
-			<span aria-hidden="true">→</span>
-		</a>
-
 		<!-- Controls -->
 		<div class="controls">
 			<div class="seg" role="group" aria-label="Time range">
@@ -116,7 +110,6 @@
 </template>
 
 <script>
-import { auth } from '../auth';
 import GoldForecast from './GoldForecast.vue';
 import CurrencyConverter from './CurrencyConverter.vue';
 import VnGoldPrices from './VnGoldPrices.vue';
@@ -162,11 +155,9 @@ function niceTicks(min, max, count = 5) {
 
 export default {
 	name: 'GoldPrice',
-	inject: ['navigate'],
 	components: { GoldForecast, CurrencyConverter, VnGoldPrices },
 	data() {
 		return {
-			auth,
 			RANGES,
 			UNITS,
 			HEIGHT,
@@ -283,12 +274,6 @@ export default {
 		this.resizer && this.resizer.disconnect();
 	},
 	methods: {
-		openMyGold(event) {
-			// Ctrl/Cmd/Shift-click opens a new browser tab, as with any link
-			if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-			event.preventDefault();
-			this.navigate('/my-gold');
-		},
 		x(t) {
 			const { t0, t1 } = this.extent;
 			return ((t - t0) / (t1 - t0 || 1)) * this.plotW;
@@ -430,9 +415,6 @@ export default {
 </script>
 
 <style scoped>
-.my-gold-link { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: var(--text); text-decoration: none; }
-.my-gold-link:hover { background: var(--surface-hover); border-color: var(--accent); }
-.my-gold-link strong { display: block; }
 .gold {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr); /* a wide section must not stretch the page on phones */
