@@ -4,6 +4,13 @@
 // "PNJ", "pnj " and "Pnj" are the same shop
 export const shopKey = (name) => name.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
 
+// "Kim Vinh" and "Sang Kim Vinh": one name contains the other as whole words, so it is probably the
+// same shop. Only a guess ("Bảo Tín" is not always "Bảo Tín Minh Châu"), so the page lets the user say no.
+export function similarShops(a, b) {
+	const [x, y] = [` ${shopKey(a)} `, ` ${shopKey(b)} `];
+	return !!x.trim() && !!y.trim() && x !== y && (x.includes(y) || y.includes(x));
+}
+
 export function totals(purchases) {
 	const sum = (f) => purchases.reduce((total, p) => total + f(p), 0);
 	const quantity = sum((p) => p.quantity);

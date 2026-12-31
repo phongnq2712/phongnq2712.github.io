@@ -19,35 +19,46 @@
 
 				<!-- Add or edit -->
 				<form ref="form" class="card" @submit.prevent="save">
-					<h2>{{ form.id ? 'Edit purchase' : 'Add a purchase' }}</h2>
-					<div class="fields">
-						<label>Date<input v-model="form.bought_on" type="date" :max="today()" required /></label>
-						<label>Shop<input v-model="form.shop" list="gold-shops" maxlength="80" placeholder="PNJ, DOJI..." required @input="suggestSellPrice" /></label>
-						<label>Weight (chỉ)<input v-model="form.quantity" inputmode="decimal" placeholder="0,5" required @input="suggestSellPrice" /></label>
-						<label>You paid (₫ {{ amountFor }})<input :value="form.buy_price" inputmode="numeric" placeholder="8.275.000" required @input="typePrice($event, form, 'buy_price')" /></label>
-						<label>Sells for now (₫ {{ amountFor }})<input :value="form.sell_price" inputmode="numeric" placeholder="8.100.000" required @input="typeSellPrice" /></label>
-					</div>
-					<fieldset class="mode">
-						<legend>The two amounts are for</legend>
-						<label><input v-model="form.whole" type="radio" :value="true" @change="suggestSellPrice" /> {{ formQuantity ? `all ${chi(formQuantity)} chỉ` : 'the whole weight' }}</label>
-						<label><input v-model="form.whole" type="radio" :value="false" @change="suggestSellPrice" /> 1 chỉ</label>
-					</fieldset>
-					<datalist id="gold-shops"><option v-for="s in shopNames" :key="s" :value="s" /></datalist>
-					<p class="muted small">
-						"Sells for now" is what the shop pays you today. 1 lượng = 10 chỉ.
-					</p>
-					<p v-if="preview" class="preview" role="status">
-						{{ chi(preview.quantity) }} chỉ: paid <strong>{{ vnd(preview.paid) }}</strong> in total ({{ vnd(preview.averageBuy) }} per chỉ)<template v-if="preview.worth">,
-						worth <strong>{{ vnd(preview.worth) }}</strong> now ({{ vnd(preview.worth / preview.quantity) }} per chỉ),
-						{{ preview.profit < 0 ? 'loss' : 'profit' }} <strong :class="tone(preview.profit)">{{ signed(preview.profit) }}</strong></template>.
-					</p>
-					<div class="actions">
-						<button type="submit" :disabled="saving">{{ form.id ? 'Update' : 'Add' }}</button>
-						<button v-if="form.id" type="button" @click="resetForm">Cancel</button>
+					<h2 class="form-head">
+						<button type="button" class="toggle" :aria-expanded="formOpen" aria-controls="purchase-form" @click="toggleForm">
+							<svg viewBox="0 0 24 24" aria-hidden="true"><path :d="formOpen ? 'M5 12h14' : 'M12 5v14 M5 12h14'" /></svg>
+							{{ form.id ? 'Edit purchase' : 'Add a purchase' }}
+						</button>
+					</h2>
+					<div v-if="formOpen" id="purchase-form" class="form-body">
+						<div class="fields">
+							<label>Date<input v-model="form.bought_on" type="date" :max="today()" required /></label>
+							<label>Shop<input v-model="form.shop" list="gold-shops" maxlength="80" placeholder="PNJ, DOJI..." required @input="suggestSellPrice" /></label>
+							<label>Weight (chỉ)<input v-model="form.quantity" inputmode="decimal" placeholder="0,5" required @input="suggestSellPrice" /></label>
+							<label>You paid (₫ {{ amountFor }})<input :value="form.buy_price" inputmode="numeric" placeholder="8.275.000" required @input="typePrice($event, form, 'buy_price')" /></label>
+							<label>Sells for now (₫ {{ amountFor }})<input :value="form.sell_price" inputmode="numeric" placeholder="8.100.000" required @input="typeSellPrice" /></label>
+						</div>
+						<fieldset class="mode">
+							<legend>The two amounts are for</legend>
+							<label><input v-model="form.whole" type="radio" :value="true" @change="suggestSellPrice" /> {{ formQuantity ? `all ${chi(formQuantity)} chỉ` : 'the whole weight' }}</label>
+							<label><input v-model="form.whole" type="radio" :value="false" @change="suggestSellPrice" /> 1 chỉ</label>
+						</fieldset>
+						<datalist id="gold-shops"><option v-for="s in shopNames" :key="s" :value="s" /></datalist>
+						<p class="muted small">
+							"Sells for now" is what the shop pays you today. 1 lượng = 10 chỉ.
+						</p>
+						<p v-if="preview" class="preview" role="status">
+							{{ chi(preview.quantity) }} chỉ: paid <strong>{{ vnd(preview.paid) }}</strong> in total ({{ vnd(preview.averageBuy) }} per chỉ)<template v-if="preview.worth">,
+							worth <strong>{{ vnd(preview.worth) }}</strong> now ({{ vnd(preview.worth / preview.quantity) }} per chỉ),
+							{{ preview.profit < 0 ? 'loss' : 'profit' }} <strong :class="tone(preview.profit)">{{ signed(preview.profit) }}</strong></template>.
+						</p>
+						<label v-if="othersToUpdate.length" class="also">
+							<input v-model="form.updateOthers" type="checkbox" />
+							<span>Also use this sell price ({{ vnd(formPrices().sell_price) }} per chỉ) for the other {{ othersToUpdate.length === 1 ? 'purchase' : `${othersToUpdate.length} purchases` }} at {{ namesOf(othersToUpdate) }}</span>
+						</label>
+						<div class="actions">
+							<button type="submit" :disabled="saving">{{ form.id ? 'Update' : 'Add' }}</button>
+							<button v-if="form.id" type="button" @click="closeForm">Cancel</button>
+						</div>
 					</div>
 				</form>
 
-				<p v-if="!purchases.length" class="muted">No purchases yet. Add the first one above.</p>
+				<p v-if="!purchases.length" class="muted">No purchases yet. Press + above to add the first one.</p>
 
 				<template v-else>
 					<section class="card" aria-labelledby="by-shop">
@@ -85,6 +96,10 @@
 												/>
 												<button type="submit" :disabled="saving || !parseVnd(shopPrices[s.key] || '')">Update</button>
 											</form>
+											<label v-if="shopPrices[s.key] && s.similar.length" class="also">
+												<input type="checkbox" :checked="!onlyThisShop[s.key]" @change="onlyThisShop[s.key] = !$event.target.checked" />
+												<span>also {{ namesOf(s.similar) }}</span>
+											</label>
 										</td>
 									</tr>
 								</tbody>
@@ -141,7 +156,7 @@
 <script>
 import { supabase } from '../supabase';
 import { auth } from '../auth';
-import { totals, byShop, shopKey, parseVnd, parseQuantity, pricePerChi } from '../goldHoldings.mjs';
+import { totals, byShop, shopKey, similarShops, parseVnd, parseQuantity, pricePerChi } from '../goldHoldings.mjs';
 
 const KNOWN_SHOPS = ['SJC', 'DOJI', 'PNJ', 'Bảo Tín Minh Châu'];
 const MAX_PRICE = 1e9; // same limit as the database (gold-purchases.sql)
@@ -153,8 +168,9 @@ function today() {
 }
 const digits = (n) => (n ? Math.round(n).toLocaleString('vi-VN') : '');
 // whole: the two amounts are for the whole weight, not for 1 chỉ
+// updateOthers: a new sell price also goes to the other purchases at this shop
 // suggested: sell_price was filled in by the page, not typed
-const emptyForm = () => ({ id: null, bought_on: today(), shop: '', quantity: '', buy_price: '', sell_price: '', whole: true, suggested: false });
+const emptyForm = () => ({ id: null, bought_on: today(), shop: '', quantity: '', buy_price: '', sell_price: '', whole: true, suggested: false, updateOthers: true });
 
 export default {
 	name: 'MyGold',
@@ -168,7 +184,9 @@ export default {
 			saving: false,
 			error: '',
 			form: emptyForm(),
-			shopPrices: {} // new sell prices being typed, by shop key
+			formOpen: false,
+			shopPrices: {}, // new sell prices being typed, by shop key
+			onlyThisShop: {} // true: do not change shops with a similar name, by shop key
 		};
 	},
 	computed: {
@@ -179,7 +197,7 @@ export default {
 			return totals(this.purchases);
 		},
 		shops() {
-			return byShop(this.purchases);
+			return byShop(this.purchases).map((s) => ({ ...s, similar: this.purchases.filter((p) => similarShops(p.shop, s.name)) }));
 		},
 		rows() {
 			return this.purchases.map((p) => ({ ...p, ...totals([p]) }));
@@ -190,6 +208,15 @@ export default {
 		},
 		formQuantity() {
 			return parseQuantity(this.form.quantity) || 0;
+		},
+		// purchases at the form's shop, or one with a similar name, that have another sell price
+		othersToUpdate() {
+			const { shop, id } = this.form;
+			const { sell_price } = this.formPrices();
+			if (!sell_price) return [];
+			return this.purchases.filter(
+				(p) => p.id !== id && (shopKey(p.shop) === shopKey(shop) || similarShops(p.shop, shop)) && Math.abs(p.sell_price - sell_price) >= 1
+			);
 		},
 		// "for 0,5 chỉ", so it is clear which amount to type
 		amountFor() {
@@ -211,7 +238,8 @@ export default {
 				this.loaded = false;
 				this.error = '';
 				this.shopPrices = {};
-				this.resetForm();
+				this.onlyThisShop = {};
+				this.closeForm();
 				if (this.userId) this.load();
 			}
 		}
@@ -227,6 +255,8 @@ export default {
 		},
 		percent: (n) => `${n > 0 ? '+' : ''}${n.toLocaleString('vi-VN', { maximumFractionDigits: 1 })}%`,
 		tone: (n) => (n > 0 ? 'up' : n < 0 ? 'down' : ''),
+		// "Kim Vinh, Sang Kim Vinh"
+		namesOf: (purchases) => [...new Map(purchases.map((p) => [shopKey(p.shop), p.shop])).values()].join(', '),
 		day: (iso) => iso.split('-').reverse().join('/'),
 
 		backToGold(event) {
@@ -275,8 +305,13 @@ export default {
 			const price = (text) => (quantity ? pricePerChi(parseVnd(text), quantity, this.form.whole) : 0);
 			return { quantity, buy_price: price(this.form.buy_price), sell_price: price(this.form.sell_price) };
 		},
-		resetForm() {
+		closeForm() {
 			this.form = emptyForm();
+			this.formOpen = false;
+		},
+		toggleForm() {
+			if (this.form.id) this.closeForm(); // closing an edit cancels it; a new purchase keeps what was typed
+			else this.formOpen = !this.formOpen;
 		},
 		edit(p) {
 			this.form = {
@@ -287,9 +322,11 @@ export default {
 				buy_price: digits(p.buy_price * p.quantity),
 				sell_price: digits(p.sell_price * p.quantity),
 				whole: true,
-				suggested: false
+				suggested: false,
+				updateOthers: true
 			};
-			this.$refs.form.scrollIntoView({ block: 'center' });
+			this.formOpen = true;
+			this.$nextTick(() => this.$refs.form.scrollIntoView({ block: 'center' }));
 		},
 		// Runs a change, shows its error, and reloads the list. RLS makes a forbidden
 		// change return no rows instead of an error.
@@ -317,8 +354,14 @@ export default {
 			else if (![fields.buy_price, fields.sell_price].every((n) => n >= 1 && n <= MAX_PRICE)) this.error = 'Enter both amounts in VND, up to 1.000.000.000 per chỉ.';
 			else {
 				const table = supabase.from('gold_purchases');
-				if (await this.change(id ? table.update(fields).eq('id', id) : table.insert(fields), 'save')) this.resetForm();
+				const others = this.form.updateOthers ? this.othersToUpdate.map((p) => p.id) : [];
+				if (!(await this.change(id ? table.update(fields).eq('id', id) : table.insert(fields), 'save'))) return;
+				this.closeForm();
+				if (others.length) await this.setSellPrice(others, fields.sell_price);
 			}
+		},
+		setSellPrice(ids, sell_price) {
+			return this.change(supabase.from('gold_purchases').update({ sell_price }).in('id', ids), 'update the sell price');
 		},
 		async updateShopPrice(shop) {
 			const sell_price = parseVnd(this.shopPrices[shop.key]);
@@ -326,15 +369,16 @@ export default {
 				this.error = 'The price per chỉ can be at most 1.000.000.000.';
 				return;
 			}
-			const ids = shop.purchases.map((p) => p.id);
-			if (await this.change(supabase.from('gold_purchases').update({ sell_price }).in('id', ids), 'update the price')) {
+			const similar = this.onlyThisShop[shop.key] ? [] : shop.similar;
+			if (await this.setSellPrice([...shop.purchases, ...similar].map((p) => p.id), sell_price)) {
 				delete this.shopPrices[shop.key];
+				delete this.onlyThisShop[shop.key];
 			}
 		},
 		async remove(p) {
 			if (!window.confirm(`Delete the purchase of ${this.chi(p.quantity)} chỉ at ${p.shop}?`)) return;
 			const done = await this.change(supabase.from('gold_purchases').delete().eq('id', p.id), 'delete');
-			if (done && this.form.id === p.id) this.resetForm();
+			if (done && this.form.id === p.id) this.closeForm();
 		}
 	}
 };
@@ -363,6 +407,27 @@ h2 { margin: 0 0 12px; font-size: 20px; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr)); gap: 12px; }
 .fields label { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: 13px; }
 .fields input { width: 100%; min-width: 0; height: 44px; padding: 0 12px; font-size: 16px; }
+.form-head { margin: 0; }
+.form-body { margin-top: 16px; }
+.toggle { display: flex; align-items: center; gap: 12px; width: 100%; padding: 0; font-weight: inherit; text-align: left; background: none; border: 0; }
+.toggle:hover { background: none; }
+.toggle:active { transform: none; }
+.toggle svg {
+	flex: none;
+	width: 34px;
+	height: 34px;
+	padding: 7px;
+	fill: none;
+	stroke: var(--on-accent);
+	stroke-width: 2.5;
+	stroke-linecap: round;
+	background: var(--gradient);
+	border-radius: 50%;
+}
+.also { display: flex; align-items: flex-start; gap: 8px; font-size: 14px; cursor: pointer; }
+.also input { flex: none; margin-top: 4px; accent-color: var(--accent); }
+.form-body .also { margin-bottom: 14px; }
+td .also { margin-top: 6px; font-size: 13px; }
 .mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 14px 0 0; padding: 0; border: 0; font-size: 14px; }
 .mode legend { float: left; padding: 0; color: var(--muted); }
 .mode label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
