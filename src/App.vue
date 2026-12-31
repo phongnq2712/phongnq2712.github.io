@@ -82,14 +82,12 @@
     </header>
 
     <!-- Home draws its own banner, a note page its own title -->
-    <section v-if="showHero" class="hero">
-      <div :class="{ 'title-row': showMyGold }">
-        <h1>{{ current.title }}</h1>
-        <a v-if="showMyGold" class="my-gold-link" href="/my-gold" @click="onNav($event, { path: '/my-gold' })">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="current.icon" /></svg>
-          My Gold
-        </a>
-      </div>
+    <section v-if="showHero" :class="['hero', { 'with-link': showMyGold }]">
+      <h1>{{ current.title }}</h1>
+      <a v-if="showMyGold" class="my-gold-link" href="/my-gold" @click="onNav($event, { path: '/my-gold' })">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="current.icon" /></svg>
+        My Gold
+      </a>
       <p>{{ current.subtitle }}</p>
     </section>
 
@@ -433,8 +431,12 @@ export default {
 }
 .hero p { margin: 0; color: var(--muted); font-size: 18px; }
 
-.title-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 18px; }
+.hero.with-link { position: relative; }
+/* at the right edge of the page, level with the title */
 .my-gold-link {
+  position: absolute;
+  top: 56px;
+  right: 20px;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -501,5 +503,10 @@ export default {
 
 @media (max-width: 600px) {
   .hero { padding-top: 32px; }
+}
+/* no room beside the title and subtitle: the link gets its own line above them */
+@media (max-width: 760px) {
+  .hero.with-link { padding-top: 64px; }
+  .my-gold-link { top: 12px; }
 }
 </style>
